@@ -1,0 +1,20 @@
+/* Biến màu, reset, nút, ô nhập */
+  :root{
+    --blue:#2f6fed; --blue-dark:#1f4fc4; --bg:#f3f6fb; --card:#ffffff;
+    --border:#dbe2ee; --text:#1e2433; --mute:#6b7688;
+    --gold:#FFE699; --green:#C6E0B4; --blue2:#BDD7EE; --red:#F4CCCC; --green2:#E2EFDA;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:linear-gradient(135deg,var(--blue),var(--blue-dark));color:#fff;padding:18px 20px}
+  header h1{margin:0;font-size:20px}
+  header p{margin:4px 0 0;opacity:.85;font-size:13px}
+  main{max-width:1200px;margin:0 auto;padding:18px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+  label{display:block;font-weight:600;font-size:12.5px;color:var(--mute);margin-bottom:4px}
+  select,input{font:inherit;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;min-width:180px}
+  button{font:inherit;padding:8px 14px;border:none;border-radius:8px;background:var(--blue);color:#fff;cursor:pointer}
+  button.secondary{background:#eef2fb;color:var(--blue-dark)}
+  button.danger{background:#fde8e8;color:#b42318}
+  button:disabled{opacity:.5;cursor:default}

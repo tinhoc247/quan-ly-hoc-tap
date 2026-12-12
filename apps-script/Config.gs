@@ -1,0 +1,22 @@
+// ======================================================
+// PHIÊN BẢN CODE.GS — tăng số mỗi lần sửa, rồi ghi vào lịch sử bên dưới
+//  v1.0.0 (2026-12-12): Thêm app "Kết quả học sinh": đăng nhập bằng tên (đối chiếu sheet Danh sách user),
+//                       vai trò quản lý / giáo viên, điểm danh, bỏ mã quản trị phía trình duyệt.
+//  v1.0.15 (2026-12-12): Cấp / xóa dạy thay tự ghi vào Nhật ký nhận lớp.
+//  v1.0.14 (2026-12-12): Nhật ký nhận lớp: giáo viên chỉ xem lượt của chính mình, quản lý xem tất cả (appHandoverGet).
+//  v1.0.13 (2026-12-12): Giáo viên chỉ chọn / điểm danh đúng ngày mình dạy; appSubGet không lọc lớp trả về mọi lịch dạy thay (quản lý).
+//  v1.0.12 (2026-12-12): Phân công có ô "Dạy thay": cấp quyền nhiều lớp theo ngày (appSubSave op addMany).
+//  v1.0.11 (2026-12-12): Điểm danh toàn màn hình, thao tác kiểu bảng tính, thêm cột tự đặt tên; giáo viên dạy thay theo ngày (sheet _DAY_THAY): appSubGet, appSubSave.
+//  v1.0.10 (2026-12-12): Giảm độ trễ dữ liệu: action appPing (dấu vân tay rất nhẹ để giao diện tự cập nhật nhanh), đọc _HOC_SINH 1 lần / request, nhớ phân quyền 60 giây (tự làm mới khi đổi phân công), lưu điểm danh nhanh hơn.
+//  v1.0.9 (2026-12-12): Sửa lỗi nhật ký không ghi nhận: phân công / đổi / gỡ giáo viên nay TỰ ghi nhận lớp / trả lớp; thêm nút "Đồng bộ từ phân công"; quản lý xóa nhiều lượt / xóa hết: appHandoverSave op sync, deleteMany, clear.
+//  v1.0.8 (2026-12-12): Thêm công cụ "Nhật ký nhận lớp": quản lý ghi thời gian giáo viên nhận lớp / trả lớp (giáo viên chỉ xem) (sheet _NHAT_KY_LOP): action appHandoverGet, appHandoverSave.
+//  v1.0.7 (2026-12-12): Phân công: chống ghi trùng giáo viên (so không dấu/hoa thường); lớp đã có GV khác thì chọn Thêm hoặc Thay thế; thêm sửa/xóa phân công: action appAssignChange.
+//  v1.0.6 (2026-12-12): Điểm danh dạng bảng theo mẫu (mỗi cột là 1 tiết; x / V / NL / Mới): action appGridGet, appGridSave; sheet _DD_BUOI, _DD_O.
+//  v1.0.5 (2026-12-12): Phân công được cả lớp CHƯA có học sinh trong _HOC_SINH (lưu ở sheet _PHAN_CONG); giáo viên xem được học sinh chỉ có trong sheet kết quả.
+//  v1.0.4 (2026-12-12): Thêm công cụ "Phân công giáo viên" (tích chọn trường/lớp): action appAssignGet, appAssignSave.
+//  v1.0.3 (2026-12-12): authorizeApp() mở sheet Danh sách user trực tiếp (bản 1.0.2 thoát sớm nên không xin được quyền).
+//  v1.0.2 (2026-12-12): Thêm hàm authorizeApp() để cấp quyền đọc sheet Danh sách user (sửa lỗi "You do not have permission to call SpreadsheetApp.openById").
+//  v1.0.1 (2026-12-12): appWhoAmI trả thêm thông tin chẩn đoán (version, ID deploy, lỗi quyền đọc sheet) để app báo rõ nguyên nhân đăng nhập thất bại.
+// ======================================================
+var GS_VERSION = "1.0.15";
+

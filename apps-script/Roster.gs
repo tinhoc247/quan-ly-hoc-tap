@@ -1,0 +1,272 @@
+// ########################################################################
+// ##  APP "KẾT QUẢ HỌC SINH" (mới) — xem theo trường/lớp/học sinh,       ##
+// ##  quản lý danh sách học sinh + giáo viên phụ trách.                 ##
+// ##  Không đụng tới logic nhận bài / xử lý hàng đợi phía trên.         ##
+// ########################################################################
+
+// Quyền truy cập: xem phần ĐĂNG NHẬP & PHÂN QUYỀN ở cuối file (xác thực bằng tên, đối chiếu sheet Danh sách user).
+
+var ROSTER_SHEET = "_HOC_SINH"; // A=ID, B=Họ tên, C=Ngày sinh, D=Trường, E=Lớp, F=Giáo viên phụ trách
+
+function getRosterSheet_(createIfMissing) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(ROSTER_SHEET);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(ROSTER_SHEET);
+    sh.getRange(1, 1, 1, 6).setValues([[
+      "Mã số HS", "Họ tên", "Ngày sinh", "Trường", "Lớp", "Giáo viên phụ trách"
+    ]]);
+    sh.getRange(1, 1, 1, 6).setFontWeight("bold");
+    sh.getRange("A:A").setNumberFormat("@");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// v1.0.10: đọc sheet 1 lần cho mỗi request (trước đây phân quyền + xử lý đọc 2-3 lần). Mọi hàm GHI vào _HOC_SINH
+// phải gọi rosterInvalidate_() để lần đọc kế tiếp lấy dữ liệu mới.
+var ROSTER_CACHE_ = null;
+function rosterInvalidate_() { ROSTER_CACHE_ = null; }
+function appRosterRows_() {
+  if (ROSTER_CACHE_) return ROSTER_CACHE_.slice();
+  var sh = getRosterSheet_(true);
+  var last = sh.getLastRow(), out = [];
+  if (last >= 2) {
+    out = sh.getRange(2, 1, last - 1, 6).getDisplayValues()
+      .filter(function (r) { return String(r[0]).trim() || String(r[1]).trim(); })
+      .map(function (r) {
+        return {
+          id: String(r[0]).trim(), name: String(r[1]).trim(), dob: String(r[2]).trim(),
+          school: String(r[3]).trim(), cls: String(r[4]).trim(), teacher: String(r[5]).trim()
+        };
+      });
+  }
+  ROSTER_CACHE_ = out;
+  return out.slice();
+}
+
+// Các sheet kết quả của trường (sheet có tiêu đề "Loại bài" ở cột E và "Chủ đề" ở cột F)
+function appResultSheetNames_() {
+  var names = [];
+  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
+    if (sh.getLastColumn() < 11 || sh.getLastRow() < 1) return;
+    var h = sh.getRange(1, 1, 1, 11).getValues()[0];
+    if (String(h[4]).trim() === "Loại bài" && String(h[5]).trim() === "Chủ đề") names.push(sh.getName());
+  });
+  return names;
+}
+
+// Các dòng kết quả (11 cột) của 1 trường; [] nếu chưa có sheet
+function appResultRows_(school) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sanitizeSheetName(school));
+  if (!sh || sh.getLastRow() < 2 || sh.getLastColumn() < 11) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 11).getDisplayValues();
+}
+
+function appSchools_() {
+  var set = {};
+  appRosterRows_().forEach(function (r) { if (r.school) set[r.school] = true; });
+  // Không cần nhập danh sách học sinh trước: lấy luôn tên trường từ các sheet kết quả
+  appResultSheetNames_().forEach(function (n) { set[n] = true; });
+  return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi"); });
+}
+
+function appClasses_(school) {
+  var set = {};
+  appRosterRows_().forEach(function (r) { if (r.school === school && r.cls) set[r.cls] = true; });
+  appResultRows_(school).forEach(function (r) { var cl = String(r[3]).trim(); if (cl) set[cl] = true; });
+  return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
+}
+
+function scoreNum_(s) {
+  var m = String(s || "").match(/-?\d+(\.\d+)?/);
+  return m ? parseFloat(m[0]) : -Infinity;
+}
+
+// Đọc sheet kết quả của 1 trường (do luồng nhận bài ghi vào), gộp theo
+// học sinh -> chủ đề: điểm cao nhất, điểm mới nhất, lần làm cuối, số lần,
+// xếp loại (của điểm cao nhất), kết quả (của lần làm mới nhất).
+function appResultsForSchool_(school, rowsIn) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(sanitizeSheetName(school));
+  var byStudent = {};
+  if (!sh) return byStudent;
+  var last = sh.getLastRow();
+  if (last < 2) return byStudent;
+  var rows = rowsIn || sh.getRange(2, 1, last - 1, 11).getDisplayValues();
+  rows.forEach(function (r) {
+    var id = String(r[0]).trim();
+    var loai = String(r[4]).trim();
+    var chuDe = String(r[5]).trim();
+    if (!id || !chuDe) return;
+    var topic = loai ? (loai + " - " + chuDe) : chuDe; // gộp theo cả Loại bài + Chủ đề
+    byStudent[id] = byStudent[id] || {};
+    (byStudent[id][topic] = byStudent[id][topic] || []).push({
+      score: String(r[6]).trim(),
+      classification: String(r[7]).trim(),
+      ketqua: String(r[8]).trim(),
+      attempt: Number(r[9]) || 0,
+      time: String(r[10]).trim()
+    });
+  });
+  var agg = {};
+  Object.keys(byStudent).forEach(function (id) {
+    agg[id] = {};
+    Object.keys(byStudent[id]).forEach(function (topic) {
+      var arr = byStudent[id][topic];
+      var best = arr[0], latest = arr[0];
+      arr.forEach(function (a) {
+        if (scoreNum_(a.score) > scoreNum_(best.score)) best = a;
+        if ((a.attempt || 0) >= (latest.attempt || 0)) latest = a;
+      });
+      agg[id][topic] = {
+        diemCaoNhat: best.score,
+        diemMoiNhat: latest.score,
+        thoiGianCuoi: latest.time,
+        soLanLam: latest.attempt || arr.length,
+        xepLoai: best.classification,
+        ketQua: latest.ketqua
+      };
+    });
+  });
+  return agg;
+}
+
+// Dữ liệu cho 1 lớp: danh sách học sinh (có sẵn, kể cả chưa làm bài nào)
+// + bảng kết quả theo từng chủ đề đã gặp trong lớp đó (đúng bố cục Template.xlsx).
+function appClassData_(school, cls, roster0, rows0, results0) {
+  var rows = rows0 || appResultRows_(school);
+  var students = (roster0 || appRosterRows_()).filter(function (r) { return r.school === school && r.cls === cls; });
+  // Học sinh đã nộp bài nhưng chưa có trong _HOC_SINH -> vẫn hiện (lấy từ sheet kết quả)
+  var have = {};
+  students.forEach(function (s) { have[s.id] = true; });
+  var extra = [];
+  rows.forEach(function (r) {
+    var id = String(r[0]).trim();
+    if (!id || have[id] || normalizeText(r[3]) !== normalizeText(cls)) return;
+    have[id] = true;
+    extra.push({ id: id, name: String(r[1]).trim(), dob: "", school: school, cls: cls, teacher: "" });
+  });
+  extra.sort(function (a, b) { return sortCompare_(sortKey_(a.id, cls), sortKey_(b.id, cls)); });
+  var rosterTeacher = students.length ? students[0].teacher : "";
+  students = students.concat(extra);
+  var results = results0 || appResultsForSchool_(school, rows);
+  var topicSet = {};
+  students.forEach(function (s) {
+    var r = results[s.id];
+    if (r) Object.keys(r).forEach(function (t) { topicSet[t] = true; });
+  });
+  var byId = {};
+  students.forEach(function (s) { byId[s.id] = results[s.id] || {}; });
+  return {
+    teacher: classTeacherText_(school, cls, rosterTeacher),
+    students: students.map(function (s) { return { id: s.id, name: s.name, dob: s.dob }; }),
+    topics: Object.keys(topicSet).sort(function (a, b) { return a.localeCompare(b, "vi"); }),
+    results: byId
+  };
+}
+
+// Một lần gọi trả về cả trường: danh sách lớp + dữ liệu từng lớp (chỉ đọc mỗi sheet 1 lần).
+function appSchoolData_(school) {
+  var roster = appRosterRows_(), rows = appResultRows_(school), results = appResultsForSchool_(school, rows);
+  var set = {};
+  roster.forEach(function (r) { if (r.school === school && r.cls) set[r.cls] = true; });
+  rows.forEach(function (r) { var cl = String(r[3]).trim(); if (cl) set[cl] = true; });
+  var classes = Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
+  var byClass = {};
+  classes.forEach(function (c) { byClass[c] = appClassData_(school, c, roster, rows, results); });
+  return { classes: classes, byClass: byClass };
+}
+
+function appStudentData_(school, id) {
+  var row = appRosterRows_().filter(function (r) { return r.school === school && r.id === id; })[0];
+  if (!row) {
+    var found = appResultRows_(school).filter(function (r) { return String(r[0]).trim() === id; })[0];
+    if (found) row = { id: id, name: String(found[1]).trim(), dob: "", school: school, cls: String(found[3]).trim(), teacher: "" };
+  }
+  if (!row) return null;
+  var results = appResultsForSchool_(school);
+  return { student: row, results: results[id] || {} };
+}
+
+function appSaveStudent_(body) {
+  var id = String(body.id || "").trim();
+  var school = String(body.school || "").trim();
+  var oldId = String(body.oldId || "").trim() || id;
+  var oldSchool = String(body.oldSchool || "").trim() || school;
+  if (!id || !school) return { status: "error", message: "Thiếu mã số HS hoặc trường." };
+
+  var sh = getRosterSheet_(true);
+  var last = sh.getLastRow();
+  var rowIdx = -1;
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 4).getDisplayValues(); // A id, D school
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][0]).trim() === oldId && String(vals[i][3]).trim() === oldSchool) { rowIdx = i + 2; break; }
+    }
+  }
+  var rowVals = [[
+    id, String(body.name || "").trim(), String(body.dob || "").trim(),
+    school, String(body.cls || "").trim(), String(body.teacher || "").trim()
+  ]];
+  if (rowIdx === -1) {
+    sh.getRange(sh.getLastRow() + 1, 1, 1, 6).setValues(rowVals);
+  } else {
+    sh.getRange(rowIdx, 1, 1, 6).setValues(rowVals);
+  }
+  rosterInvalidate_();
+  return { status: "ok" };
+}
+
+function appDeleteStudent_(body) {
+  var sh = getRosterSheet_(false);
+  if (!sh) return { status: "ok" };
+  var id = String(body.id || "").trim();
+  var school = String(body.school || "").trim();
+  var last = sh.getLastRow();
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
+    for (var i = vals.length - 1; i >= 0; i--) {
+      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school) sh.deleteRow(i + 2);
+    }
+  }
+  rosterInvalidate_();
+  return { status: "ok" };
+}
+
+// Đặt tên giáo viên phụ trách cho CẢ LỚP (ghi vào mọi học sinh thuộc lớp đó;
+// lớp chưa có học sinh trong _HOC_SINH thì ghi vào sheet _PHAN_CONG).
+function appSaveTeacher_(body) {
+  var sh = getRosterSheet_(true);
+  var school = String(body.school || "").trim();
+  var cls = String(body.cls || "").trim();
+  var teacher = dedupeTeachers_(rawTeachers_(body.teacher)).join(", "); // bỏ tên trùng nhau
+  var last = sh.getLastRow(), found = false;
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 6).getDisplayValues();
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][3]).trim() === school && String(vals[i][4]).trim() === cls) {
+        sh.getRange(i + 2, 6).setValue(teacher);
+        found = true;
+      }
+    }
+  }
+  rosterInvalidate_();
+  // đồng bộ _PHAN_CONG: có học sinh -> xóa bản ghi thừa; chưa có học sinh -> lưu ở đây
+  var extra = appExtraAssign_().filter(function (e) { return !(e.school === school && e.cls === cls); });
+  var before = appExtraAssign_().length;
+  if (!found && teacher) extra.push({ school: school, cls: cls, teacher: teacher });
+  if (extra.length !== before || (!found && teacher)) writeExtraAssign_(extra);
+  return { status: "ok" };
+}
+
+// v1.0.10: "dấu vân tay" RẤT NHẸ của 1 lớp (không đọc dữ liệu, chỉ hỏi số dòng của các sheet + số phiên bản dữ liệu).
+// Giao diện hỏi mỗi vài giây; chỉ khi dấu vân tay đổi mới tải lại dữ liệu lớp -> cập nhật gần như tức thì mà không nặng máy chủ.
+// Bài mới nộp (ghi thêm dòng vào sheet kết quả) và mọi thao tác ghi của app đều làm dấu vân tay đổi.
+function appPing_(school, cls) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  function rows(name) { var sh = ss.getSheetByName(name); return sh ? sh.getLastRow() : 0; }
+  var sc = String(school || "").trim();
+  var sig = [rows(sanitizeSheetName(sc)), rows(ROSTER_SHEET), rows(ASSIGN_SHEET), dataVer_()].join(".");
+  return { status: "ok", sig: sig };
+}

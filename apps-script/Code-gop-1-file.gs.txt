@@ -1,0 +1,2268 @@
+// ======================================================
+// PHIÊN BẢN CODE.GS — tăng số mỗi lần sửa, rồi ghi vào lịch sử bên dưới
+//  v1.0.15 (2026-12-12): Cấp / xóa dạy thay tự ghi vào Nhật ký nhận lớp (ghi chú "Dạy thay dd/mm → dd/mm"), người dạy thay xem được lượt của mình.
+// ======================================================
+var GS_VERSION = "1.0.15";
+
+// ======================================================
+// SỔ SID (chống ghi trùng bền vững) - sheet ẩn "_SID_LOG": A = sid, B = thời gian, C = kết quả JSON
+// ======================================================
+var SID_LOG_SHEET = "_SID_LOG";
+
+function getSidLogSheet(ss, createIfMissing) {
+  var sh = ss.getSheetByName(SID_LOG_SHEET);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(SID_LOG_SHEET);
+    sh.getRange("A:A").setNumberFormat("@");
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function findSidInLog(ss, sid) {
+  var sh = getSidLogSheet(ss, false);
+  if (!sh || sh.getLastRow() < 1) return null;
+  var found = sh
+    .getRange(1, 1, sh.getLastRow(), 1)
+    .createTextFinder(sid)
+    .matchEntireCell(true)
+    .matchCase(true)
+    .findNext();
+  if (!found) return null;
+  try {
+    return JSON.parse(String(sh.getRange(found.getRow(), 3).getValue()));
+  } catch (e) {
+    return { status: "ok" }; // đã có sid nhưng không đọc được chi tiết -> vẫn coi là đã ghi
+  }
+}
+
+function recordSidInLog(ss, sid, result) {
+  var sh = getSidLogSheet(ss, true);
+  var row = getLastDataRow_(sh) + 1; // an toàn vì đang giữ khóa
+  sh.getRange(row, 1, 1, 3).setNumberFormats([["@", "@", "@"]]);
+  sh.getRange(row, 1, 1, 3).setValues([[sid, new Date().toISOString(), JSON.stringify(result)]]);
+}
+
+// ======================================================
+// v8: DÒNG DỮ LIỆU CUỐI THẬT SỰ (cột A hoặc B có chữ).
+// getLastRow() tính cả ô có công thức/ArrayFormula trả về rỗng -> bài mới bị ghi
+// cách xa, để lại nhiều dòng trắng. Hàm này dò ngược từ getLastRow().
+// ======================================================
+function shortKey_(text) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
+  var hex = "";
+  for (var i = 0; i < bytes.length; i++) hex += ("0" + (bytes[i] & 0xff).toString(16)).slice(-2);
+  return "auto:" + hex.substring(0, 32); // ngắn gọn, đủ duy nhất, nằm trong giới hạn 250 ký tự của cache
+}
+
+function getLastDataRow_(sh) {
+  var last = sh.getLastRow();
+  if (last < 1) return 0;
+  var vals = sh.getRange(1, 1, last, 2).getValues();
+  for (var i = vals.length - 1; i >= 0; i--) {
+    if (String(vals[i][0]).trim() !== "" || String(vals[i][1]).trim() !== "") return i + 1;
+  }
+  return 0;
+}
+
+// ======================================================
+// v9: NHẬN BÀI KIỂU "GOOGLE FORM" — nhận nhanh vào hàng đợi, ghi sổ sau
+//  - doPost CHỈ kiểm tra + ghi 1 dòng vào sheet ẩn "_INBOX" (~0,3 giây) rồi trả "ok".
+//    Không còn đọc cả sheet điểm / ghi 2 sổ SID / tô màu trong lúc học sinh đang chờ,
+//    nên nộp cùng lúc cả lớp cũng không bị quá thời gian chờ.
+//  - processInbox() (trigger mỗi 1 phút) lấy từng dòng trong _INBOX ra ghi vào sheet
+//    trường như v8 (đếm số lần làm, chống trùng, tô màu).
+// ======================================================
+var INBOX_SHEET = "_INBOX";           // A = sid, B = thời gian nhận, C = JSON bài nộp, D = trạng thái, E = ghi chú/số lần lỗi
+var INBOX_NEXT_PROP = "INBOX_NEXT";   // số dòng đầu tiên chưa xử lý
+var INBOX_BUDGET_MS = 240000;         // mỗi lần chạy tối đa 4 phút
+
+function jsonOut(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function getInboxSheet_(ss, createIfMissing) {
+  var sh = ss.getSheetByName(INBOX_SHEET);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(INBOX_SHEET);
+    sh.getRange("A:E").setNumberFormat("@");
+    sh.hideSheet();
+  }
+  return sh;
+}
+
+function findSidInInbox_(ss, sid) {
+  var sh = getInboxSheet_(ss, false);
+  if (!sh || sh.getLastRow() < 1) return null;
+  var found = sh.getRange(1, 1, sh.getLastRow(), 1)
+    .createTextFinder(sid).matchEntireCell(true).matchCase(true).findNext();
+  return found ? { status: "ok", queued: true } : null;
+}
+
+// Tách + chuẩn hoá dữ liệu bài nộp, tạo khóa chống trùng (dùng chung cho nhận bài và xử lý hàng đợi)
+function parseIncoming_(d) {
+  var sid = String(d.sid || d.submissionId || "").trim();
+  var studentId = String(d.id || "").trim();
+  var studentName = String(d.name || "").trim();
+  if (!studentId && !studentName) return { error: "Thiếu ID hoặc họ tên học sinh" };
+  var p = {
+    studentId: studentId,
+    studentName: studentName,
+    schoolName: String(d.school || "").trim() || "Chưa rõ trường",
+    className: String(d.class || "").trim(),
+    quizTitle: String(d.quizTitle || "").trim(),
+    score: String(d.score || "").trim(),
+    classification: String(d.xepLoai || d.classification || "").trim(),
+    startTime: String(d.startTime || "").trim()
+  };
+  p.resultText = computeResultText(d.passed, p.score);
+  p.quizLoai = String(d.mode || "").trim() || inferModeFromScore(p.score);
+  p.quizChuDe = p.quizTitle;
+  var contentKey = "auto:" + [p.studentId, p.studentName, p.schoolName, p.className, p.quizLoai, p.quizTitle, p.score, p.startTime]
+    .map(normalizeText).join("|");
+  if (!sid) sid = contentKey;
+  contentKey = shortKey_(contentKey);
+  if (sid.indexOf("auto:") === 0) sid = contentKey;
+  p.sid = sid;
+  p.contentKey = contentKey;
+  p.dedupeKeys = sid === contentKey ? [sid] : [sid, contentKey];
+  return p;
+}
+
+function doPost(e) {
+  // App "Kết quả học sinh" (mới): mọi request có tham số "action" được xử lý
+  // riêng ở handleAppAction_, không đụng gì tới luồng nhận bài bên dưới.
+  if (e && e.parameter && e.parameter.action) return handleAppAction_(e);
+
+  var lock = LockService.getScriptLock();
+  var hasLock = false;
+  try {
+    var d = e && e.parameter ? e.parameter : {};
+    var p = parseIncoming_(d);
+    if (p.error) return jsonOut({ status: "error", message: p.error });
+
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var cache = CacheService.getScriptCache();
+
+    // Gửi lại bài đã nhận: trả lời ngay
+    var hit = cache.get("q:" + p.sid) || cache.get("sid:" + p.sid) || cache.get("sid:" + p.contentKey);
+    if (hit) {
+      var prevHit = JSON.parse(hit);
+      prevHit.duplicate = true;
+      return jsonOut(prevHit);
+    }
+
+    // Khóa CHỈ trong lúc kiểm tra trùng + ghi 1 dòng (rất ngắn)
+    try {
+      lock.waitLock(30000);
+      hasLock = true;
+    } catch (lockErr) {
+      return jsonOut({ status: "busy", message: "Hệ thống đang bận, sẽ thử lại." });
+    }
+
+    var prev = findSidInInbox_(ss, p.sid);
+    if (!prev) {
+      for (var k = 0; k < p.dedupeKeys.length && !prev; k++) prev = findSidInLog(ss, p.dedupeKeys[k]);
+    }
+    if (prev) {
+      prev.duplicate = true;
+      return jsonOut(prev);
+    }
+
+    var inbox = getInboxSheet_(ss, true);
+    inbox.appendRow([p.sid, new Date().toISOString(), JSON.stringify(d), "pending", ""]);
+    SpreadsheetApp.flush(); // đã nằm trong sổ nhận bài rồi mới báo ok
+
+    var queued = {
+      status: "ok",
+      queued: true,
+      id: p.studentId,
+      name: p.studentName,
+      school: p.schoolName,
+      class: p.className,
+      quizLoai: p.quizLoai,
+      quizChuDe: p.quizChuDe,
+      classification: p.classification,
+      result: p.resultText
+    };
+    try { cache.put("q:" + p.sid, JSON.stringify(queued), 21600); } catch (ce) {}
+    return jsonOut(queued);
+
+  } catch (err) {
+    console.error(err);
+    // Lỗi tạm thời -> "busy" để trang bài làm tự gửi lại (cùng sid nên không bị ghi trùng)
+    return jsonOut({ status: "busy", message: "Lỗi tạm thời: " + err.message });
+  } finally {
+    if (hasLock) lock.releaseLock();
+  }
+}
+
+// ======================================================
+// GHI 1 BÀI VÀO SHEET TRƯỜNG (phần ghi sổ của v8). PHẢI gọi khi đang giữ khóa.
+// ======================================================
+function writeResultRow_(ss, p) {
+  var cache = CacheService.getScriptCache();
+  var k;
+  for (k = 0; k < p.dedupeKeys.length; k++) {
+    var cached = cache.get("sid:" + p.dedupeKeys[k]);
+    if (cached) { var c = JSON.parse(cached); c.duplicate = true; return c; }
+    var persisted = findSidInLog(ss, p.dedupeKeys[k]);
+    if (persisted) { persisted.duplicate = true; return persisted; }
+  }
+
+  var sh = getOrCreateSchoolSheet(ss, p.schoolName);
+  var info = findAttemptInfo(sh, p.studentId, p.studentName, p.schoolName, p.className, p.quizTitle, p.quizLoai);
+  var newRowIndex = getLastDataRow_(sh) + 1;
+  var newRange = sh.getRange(newRowIndex, 1, 1, 11);
+  newRange.setNumberFormats([["@", "@", "@", "@", "@", "@", "@", "@", "@", "0", "@"]]);
+  newRange.setValues([[
+    info.resolvedId, p.studentName, p.schoolName, p.className, p.quizLoai, p.quizChuDe,
+    p.score, p.classification, p.resultText, info.attemptCount, p.startTime
+  ]]);
+
+  var result = {
+    status: "ok", id: info.resolvedId, name: p.studentName, school: p.schoolName, class: p.className,
+    quizLoai: p.quizLoai, quizChuDe: p.quizChuDe, classification: p.classification,
+    result: p.resultText, attemptCount: info.attemptCount
+  };
+  for (k = 0; k < p.dedupeKeys.length; k++) {
+    cache.put("sid:" + p.dedupeKeys[k], JSON.stringify(result), 21600);
+    try { recordSidInLog(ss, p.dedupeKeys[k], result); } catch (logErr) { console.warn("Không ghi được _SID_LOG: " + logErr.message); }
+  }
+  try {
+    sh.getRange(newRowIndex, 1, 1, 11).setBackground(getRowHighlightColor(p.classification, p.resultText));
+  } catch (colorErr) { console.warn("Không tô được màu dòng " + newRowIndex + ": " + colorErr.message); }
+  SpreadsheetApp.flush();
+  return result;
+}
+
+// ======================================================
+// XỬ LÝ HÀNG ĐỢI: chạy bằng trigger mỗi 1 phút (cài bằng setupInboxTrigger) hoặc chạy tay.
+// Mỗi dòng giữ khóa riêng nên không chặn việc nhận bài mới.
+// ======================================================
+function processInbox() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var inbox = getInboxSheet_(ss, false);
+  if (!inbox) return;
+  var t0 = Date.now();
+  var processed = 0;
+  while (Date.now() - t0 < INBOX_BUDGET_MS) {
+    var lock = LockService.getScriptLock();
+    try { lock.waitLock(15000); } catch (e) { break; }
+    var finished = false;
+    try {
+      var next = Number(PropertiesService.getScriptProperties().getProperty(INBOX_NEXT_PROP) || 1);
+      if (next < 1) next = 1;
+      if (next > inbox.getLastRow()) { finished = true; }
+      else {
+        var row = inbox.getRange(next, 1, 1, 5).getValues()[0];
+        var status = String(row[3] || "");
+        if (status === "done" || status === "error") {
+          PropertiesService.getScriptProperties().setProperty(INBOX_NEXT_PROP, String(next + 1));
+        } else {
+          try {
+            var d = JSON.parse(String(row[2]));
+            var p = parseIncoming_(d);
+            if (p.error) throw new Error(p.error);
+            writeResultRow_(ss, p);
+            inbox.getRange(next, 4, 1, 2).setValues([["done", ""]]);
+            PropertiesService.getScriptProperties().setProperty(INBOX_NEXT_PROP, String(next + 1));
+            processed++;
+          } catch (errRow) {
+            var tries = (Number(row[4]) || 0) + 1;
+            if (tries >= 3) {
+              inbox.getRange(next, 4, 1, 2).setValues([["error", "Lỗi: " + errRow.message]]);
+              PropertiesService.getScriptProperties().setProperty(INBOX_NEXT_PROP, String(next + 1)); // bỏ qua dòng hỏng, không chặn các bài sau
+            } else {
+              inbox.getRange(next, 5).setValue(String(tries));
+              finished = true; // để lần chạy sau thử lại
+            }
+            console.error("processInbox dòng " + next + ": " + errRow.message);
+          }
+        }
+      }
+    } finally {
+      lock.releaseLock();
+    }
+    if (finished) break;
+  }
+  console.log("processInbox: đã ghi " + processed + " bài.");
+}
+
+function setupInboxTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "processInbox") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("processInbox").timeBased().everyMinutes(1).create();
+}
+
+// Chạy tay (sau buổi thi) để xóa các dòng đã xử lý khỏi _INBOX cho nhẹ
+function trimInbox() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var inbox = getInboxSheet_(ss, false);
+    if (!inbox) return;
+    var next = Number(PropertiesService.getScriptProperties().getProperty(INBOX_NEXT_PROP) || 1);
+    if (next > 1) {
+      inbox.deleteRows(1, next - 1);
+      PropertiesService.getScriptProperties().setProperty(INBOX_NEXT_PROP, "1");
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ======================================================
+// TÌM ID + ĐẾM SỐ LẦN LÀM — đọc 1 lần khối A..F của cả sheet.
+// Logic nhận diện "cùng học sinh / cùng bài" giữ nguyên như bản cũ.
+// ======================================================
+function findAttemptInfo(sh, studentId, studentName, schoolName, className, quizTitle, quizLoai) {
+  var nLoai = normalizeText(quizLoai);
+  var nName = normalizeText(studentName);
+  var nSchool = normalizeText(schoolName);
+  var nClass = normalizeText(className);
+  var nQuiz = normalizeText(quizTitle);
+  var resolvedId = studentId;
+
+  var lastRow = sh.getLastRow();
+  if (lastRow < 2) return { resolvedId: resolvedId, attemptCount: 1 };
+
+  // Đọc MỘT lần cả khối A..F (ID, Họ tên, Trường, Lớp, Loại bài, Chủ đề)
+  // thay vì gọi getRange từng dòng -> nhanh hơn nhiều khi sheet có nhiều dòng.
+  var rows = sh.getRange(2, 1, lastRow - 1, 6).getDisplayValues();
+
+  // Bước 1: request chưa có ID -> thử tìm ID từ kết quả cũ (tên + trường + lớp)
+  var i, row, oldId;
+  if (!resolvedId) {
+    for (i = 0; i < rows.length; i++) {
+      row = rows[i];
+      if (normalizeText(row[1]) !== nName) continue;
+      oldId = String(row[0] || "").trim();
+      if (oldId && normalizeText(row[2]) === nSchool && normalizeText(row[3]) === nClass) {
+        resolvedId = oldId;
+        break;
+      }
+    }
+  }
+
+  // Bước 2: đếm số lần làm cùng bài, chỉ xét dòng có cùng ID hoặc cùng tên
+  var attempts = 0;
+  for (i = 0; i < rows.length; i++) {
+    row = rows[i];
+    var idMatch = resolvedId && String(row[0] || "").trim() === resolvedId;
+    var nameMatch = normalizeText(row[1]) === nName;
+    if (!idMatch && !nameMatch) continue;
+
+    oldId = String(row[0] || "").trim();
+    var sameStudent;
+    if (resolvedId && oldId) {
+      sameStudent = oldId === resolvedId && normalizeText(row[3]) === nClass;
+    } else {
+      sameStudent =
+        normalizeText(row[1]) === nName &&
+        normalizeText(row[2]) === nSchool &&
+        normalizeText(row[3]) === nClass;
+    }
+    // v5: đếm riêng theo Loại bài (Ôn tập / Kiểm tra) — cột E
+    if (sameStudent && normalizeText(row[5]) === nQuiz && normalizeText(row[4]) === nLoai) attempts++;
+  }
+  return { resolvedId: resolvedId, attemptCount: attempts + 1 };
+}
+
+// ======================================================
+// DO GET
+// ======================================================
+function doGet(e) {
+  var p = e && e.parameter ? e.parameter : {};
+  // App "Kết quả học sinh" (mới): mọi request có tham số "action" được xử lý
+  // riêng ở handleAppAction_, không đụng gì tới luồng ?check bên dưới.
+  if (p.action) return handleAppAction_(e);
+  // v8: trang bài làm hỏi "mã nộp này đã được ghi vào Sheet chưa?" (?check=<sid>)
+  // -> tránh báo "chưa nộp" giả khi bài thực ra đã ghi, và tránh gửi lại gây trùng.
+  if (p.check) {
+    try {
+      var sidC = String(p.check).trim();
+      var cacheC = CacheService.getScriptCache();
+      var cachedC = cacheC.get("sid:" + sidC) || cacheC.get("q:" + sidC);
+      var foundC = null;
+      if (cachedC) {
+        try { foundC = JSON.parse(cachedC); } catch (x) { foundC = { status: "ok" }; }
+      } else {
+        var ssC = SpreadsheetApp.getActiveSpreadsheet();
+        foundC = findSidInInbox_(ssC, sidC) || findSidInLog(ssC, sidC);
+      }
+      return jsonOut({ status: "ok", found: !!foundC, result: foundC || null });
+    } catch (errC) {
+      return jsonOut({ status: "busy", found: false, message: "Lỗi tạm thời: " + errC.message });
+    }
+  }
+  return ContentService
+    .createTextOutput(JSON.stringify({
+      status: "ok",
+      message: "Web app đang hoạt động."
+    }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ======================================================
+// SUY LUẬN LOẠI BÀI TỪ ĐỊNH DẠNG ĐIỂM (khi không có d.mode)
+// ======================================================
+function inferModeFromScore(scoreStr) {
+  var s = String(scoreStr || "");
+  return s.indexOf("/1000") !== -1 ? "Kiểm tra" : "Ôn tập";
+}
+
+// ======================================================
+// SUY LUẬN XẾP LOẠI TỪ ĐIỂM (dùng khi nâng cấp sheet cũ, dữ liệu cũ
+// không có sẵn cột Xếp loại). Cùng ngưỡng với js/quiz.js:
+// <800 (không xếp loại) | 800-899 Khá | 900-999 Giỏi | 1000 Xuất sắc.
+// Chỉ áp dụng khi điểm có dạng "X/1000" (bài Kiểm tra); các trường hợp
+// khác (Ôn tập, hoặc điểm % kiểu cũ) trả về rỗng.
+// ======================================================
+function inferClassificationFromScore(scoreStr) {
+  var s = String(scoreStr || "").trim();
+  var m = s.match(/^(\d+)\s*\/\s*1000$/);
+  if (!m) return "";
+  var points = parseInt(m[1], 10);
+  if (isNaN(points)) return "";
+  if (points >= 1000) return "Xuất sắc";
+  if (points >= 900) return "Giỏi";
+  if (points >= 800) return "Khá";
+  return "";
+}
+
+// ======================================================
+// TÍNH KẾT QUẢ ĐẠT/CHƯA ĐẠT
+// Ưu tiên tham số "passed" (true/false) do trang bài làm gửi lên.
+// Nếu thiếu (bản HTML rất cũ), suy luận tạm từ điểm dạng "X/1000"
+// theo cùng ngưỡng PASS_THRESHOLD_POINTS = 800 trong js/quiz.js và
+// js/bai-kiem-tra.js. Không suy luận được (điểm % kiểu cũ) -> để trống.
+// ======================================================
+function computeResultText(passedRaw, scoreStr) {
+  var p = String(passedRaw || "").trim().toLowerCase();
+  if (p === "true") return "Đạt";
+  if (p === "false") return "Chưa đạt";
+  var s = String(scoreStr || "").trim();
+  var m = s.match(/^(\d+)\s*\/\s*1000$/);
+  if (!m) return "";
+  var points = parseInt(m[1], 10);
+  if (isNaN(points)) return "";
+  return points >= 800 ? "Đạt" : "Chưa đạt";
+}
+
+// ======================================================
+// TÁCH CHUỖI "Loại - Chủ đề" THÀNH 2 PHẦN (dùng khi nâng cấp sheet cũ)
+// ======================================================
+function splitLoaiBai(quizTitle) {
+  var s = String(quizTitle || "").trim();
+  var idx = s.indexOf(" - ");
+  if (idx === -1) {
+    return { loai: s, chuDe: "" };
+  }
+  return {
+    loai: s.substring(0, idx).trim(),
+    chuDe: s.substring(idx + 3).trim()
+  };
+}
+
+// ======================================================
+// TẠO / KIỂM TRA SHEET TRƯỜNG
+// ======================================================
+function getOrCreateSchoolSheet(ss, schoolName) {
+  var sheetName = sanitizeSheetName(schoolName);
+  var sh = ss.getSheetByName(sheetName);
+  if (!sh) {
+    sh = ss.insertSheet(sheetName);
+  }
+  //--------------------------------------------------------------
+  // Nếu Sheet hoàn toàn mới
+  //--------------------------------------------------------------
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, 11).setValues([[
+      "ID",
+      "Họ tên",
+      "Trường",
+      "Lớp",
+      "Loại bài",
+      "Chủ đề",
+      "Điểm",
+      "Xếp loại",
+      "Kết quả",
+      "Số lần làm",
+      "Thời gian bắt đầu làm bài"
+    ]]);
+    sh.getRange(1, 1, 1, 11).setFontWeight("bold");
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  //--------------------------------------------------------------
+  // ĐƯỜNG TẮT: sheet đã đúng cấu trúc 11 cột mới -> không cần chạy các
+  // bước nâng cấp bên dưới (các bước đó đọc cả cột E,F,G của toàn bộ
+  // dòng ở MỖI lần nộp bài, rất chậm khi sheet có nhiều dòng).
+  //--------------------------------------------------------------
+  var hdr = sh.getRange(1, 1, 1, Math.min(11, sh.getLastColumn())).getValues()[0];
+  if (
+    String(hdr[4] || "").trim() === "Loại bài" &&
+    String(hdr[5] || "").trim() === "Chủ đề" &&
+    isScoreHeader(hdr[6]) &&
+    String(hdr[7] || "").trim() === "Xếp loại" &&
+    String(hdr[8] || "").trim() === "Kết quả"
+  ) {
+    return sh;
+  }
+  //--------------------------------------------------------------
+  // Nếu Sheet cũ đang dùng STT ở cột A
+  // thì sửa lại thành ID
+  //--------------------------------------------------------------
+  var header8 = sh.getRange(1, 1, 1, Math.min(8, sh.getLastColumn())).getValues()[0];
+  if (
+    String(header8[0] || "").trim().toLowerCase() === "stt"
+  ) {
+    sh.getRange(1, 1, 1, 8).setValues([[
+      "ID",
+      "Họ tên",
+      "Trường",
+      "Lớp",
+      "Loại bài",
+      "Điểm",
+      "Số lần làm",
+      "Thời gian bắt đầu làm bài"
+    ]]);
+    sh.getRange(1, 1, 1, 8).setFontWeight("bold");
+  }
+  //--------------------------------------------------------------
+  // NÂNG CẤP SHEET CŨ SANG CẤU TRÚC MỚI
+  // (E = Loại bài: Ôn tập/Kiểm tra, F = Chủ đề: cấp độ + chủ đề,
+  //  H = Xếp loại: Khá/Giỏi/Xuất sắc)
+  //--------------------------------------------------------------
+  migrateSheetToModeTopicColumns(sh);
+  migrateSheetToClassificationColumn(sh);
+  migrateSheetToResultColumn(sh);
+
+  sh.setFrozenRows(1);
+  return sh;
+}
+
+// ======================================================
+// So khớp tiêu đề cột Điểm dù là bản cũ ("Điểm (%)") hay mới ("Điểm")
+// ======================================================
+function isScoreHeader(text) {
+  var t = String(text || "").trim();
+  return t === "Điểm (%)" || t === "Điểm";
+}
+
+// ======================================================
+// NÂNG CẤP SHEET CŨ -> CẤU TRÚC MỚI (E=Loại bài, F=Chủ đề)
+// Xử lý cả 2 trường hợp:
+//  a) Sheet rất cũ, 8 cột, cột E="Loại bài" chứa "Cấp độ - Chủ đề" gộp chung.
+//  b) Sheet đã qua 1 lần nâng cấp trước đó (9 cột: E="Loại bài" chỉ chứa
+//     cấp độ, F="Chủ đề" chỉ chứa chủ đề) -> cần gộp lại E+F thành cột F,
+//     và suy luận lại cột E theo Ôn tập/Kiểm tra.
+// ======================================================
+function migrateSheetToModeTopicColumns(sh) {
+  var lastCol = sh.getLastColumn();
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  var col5 = String(header[4] || "").trim(); // E
+  var col6 = String(header[5] || "").trim(); // F
+  var lastRow = sh.getLastRow();
+
+  // Trường hợp (a): sheet cũ 8 cột, chưa có cột "Chủ đề"
+  if (col5 === "Loại bài" && isScoreHeader(col6)) {
+    sh.insertColumnBefore(6);
+    sh.getRange(1, 1, 1, 9).setValues([[
+      "ID", "Họ tên", "Trường", "Lớp",
+      "Loại bài", "Chủ đề", "Điểm", "Số lần làm", "Thời gian bắt đầu làm bài"
+    ]]);
+    sh.getRange(1, 1, 1, 9).setFontWeight("bold");
+
+    if (lastRow > 1) {
+      var oldLoaiRange = sh.getRange(2, 5, lastRow - 1, 1).getValues(); // E cũ (trước khi chèn cột đã dịch, nhưng insertColumnBefore(6) không đụng cột E)
+      var scoreRange = sh.getRange(2, 7, lastRow - 1, 1).getValues();   // G (Điểm, sau khi chèn cột)
+      var loaiCol = [];
+      var chuDeCol = [];
+      for (var i = 0; i < oldLoaiRange.length; i++) {
+        var oldVal = String(oldLoaiRange[i][0] || "");
+        chuDeCol.push([oldVal]);
+        loaiCol.push([inferModeFromScore(scoreRange[i][0])]);
+      }
+      sh.getRange(2, 5, loaiCol.length, 1).setValues(loaiCol);   // E - Loại bài
+      sh.getRange(2, 6, chuDeCol.length, 1).setValues(chuDeCol); // F - Chủ đề
+    }
+    return;
+  }
+
+  // Trường hợp (b): sheet đã có 9 cột kiểu cũ (E=cấp độ, F=chủ đề tách rời)
+  // nhưng E chưa phải là "Ôn tập"/"Kiểm tra" -> gộp lại và suy luận lại.
+  if (col6 === "Chủ đề" && col5 === "Loại bài") {
+    if (lastRow > 1) {
+      var eVals = sh.getRange(2, 5, lastRow - 1, 1).getValues(); // E hiện tại (cấp độ)
+      var fVals = sh.getRange(2, 6, lastRow - 1, 1).getValues(); // F hiện tại (chủ đề)
+      var gVals = sh.getRange(2, 7, lastRow - 1, 1).getValues(); // G (Điểm)
+
+      var needsMigration = false;
+      for (var j = 0; j < eVals.length; j++) {
+        var v = String(eVals[j][0] || "").trim();
+        if (v && v !== "Ôn tập" && v !== "Kiểm tra") { needsMigration = true; break; }
+      }
+      if (!needsMigration) return; // đã đúng chuẩn rồi, không cần làm gì thêm
+
+      var newLoai = [];
+      var newChuDe = [];
+      for (var k = 0; k < eVals.length; k++) {
+        var eStr = String(eVals[k][0] || "").trim();
+        var fStr = String(fVals[k][0] || "").trim();
+        newChuDe.push([fStr ? (eStr + " - " + fStr) : eStr]);
+        newLoai.push([inferModeFromScore(gVals[k][0])]);
+      }
+      sh.getRange(2, 5, newLoai.length, 1).setValues(newLoai);
+      sh.getRange(2, 6, newChuDe.length, 1).setValues(newChuDe);
+    }
+  }
+}
+
+// ======================================================
+// NÂNG CẤP SHEET CŨ -> THÊM CỘT "Xếp loại" (H)
+// Áp dụng khi sheet đã đúng cấu trúc 9 cột (E=Loại bài, F=Chủ đề,
+// G=Điểm, H=Số lần làm, I=Thời gian) nhưng chưa có cột Xếp loại.
+// Dữ liệu cũ không có sẵn xếp loại nên suy luận best-effort từ điểm
+// (chỉ khả thi với điểm dạng "X/1000"); các dòng không suy luận được
+// để trống.
+// ======================================================
+function migrateSheetToClassificationColumn(sh) {
+  var lastCol = sh.getLastColumn();
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  var col5 = String(header[4] || "").trim(); // E
+  var col6 = String(header[5] || "").trim(); // F
+  var col7 = String(header[6] || "").trim(); // G
+  var col8 = String(header[7] || "").trim(); // H
+  var lastRow = sh.getLastRow();
+
+  // Đã có cột Xếp loại rồi -> không làm gì thêm
+  if (col8 === "Xếp loại") return;
+
+  // Chỉ nâng cấp khi sheet đã đúng cấu trúc 9 cột chuẩn
+  // (E=Loại bài, F=Chủ đề, G=Điểm) và H hiện là "Số lần làm"
+  if (col5 !== "Loại bài" || col6 !== "Chủ đề" || !isScoreHeader(col7) || col8 !== "Số lần làm") {
+    return;
+  }
+
+  sh.insertColumnBefore(8);
+  sh.getRange(1, 1, 1, 10).setValues([[
+    "ID", "Họ tên", "Trường", "Lớp",
+    "Loại bài", "Chủ đề", "Điểm", "Xếp loại", "Số lần làm", "Thời gian bắt đầu làm bài"
+  ]]);
+  sh.getRange(1, 1, 1, 10).setFontWeight("bold");
+
+  if (lastRow > 1) {
+    var scoreVals = sh.getRange(2, 7, lastRow - 1, 1).getValues(); // G - Điểm
+    var classVals = [];
+    for (var i = 0; i < scoreVals.length; i++) {
+      classVals.push([inferClassificationFromScore(scoreVals[i][0])]);
+    }
+    sh.getRange(2, 8, classVals.length, 1).setValues(classVals); // H - Xếp loại
+  }
+}
+
+// ======================================================
+// NÂNG CẤP SHEET CŨ -> THÊM CỘT "Kết quả" (I)
+// Áp dụng khi sheet đã đúng cấu trúc 10 cột (E=Loại bài, F=Chủ đề,
+// G=Điểm, H=Xếp loại, I=Số lần làm, J=Thời gian) nhưng chưa có cột
+// "Kết quả". Dữ liệu cũ không có sẵn tham số "passed" nên suy luận
+// best-effort từ điểm (chỉ khả thi với điểm dạng "X/1000"); các dòng
+// không suy luận được để trống.
+// ======================================================
+function migrateSheetToResultColumn(sh) {
+  var lastCol = sh.getLastColumn();
+  var header = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  var col5 = String(header[4] || "").trim(); // E
+  var col6 = String(header[5] || "").trim(); // F
+  var col7 = String(header[6] || "").trim(); // G
+  var col8 = String(header[7] || "").trim(); // H
+  var col9 = String(header[8] || "").trim(); // I
+  var lastRow = sh.getLastRow();
+
+  // Đã có cột Kết quả rồi -> không làm gì thêm
+  if (col9 === "Kết quả") return;
+
+  // Chỉ nâng cấp khi sheet đã đúng cấu trúc 10 cột chuẩn
+  // (E=Loại bài, F=Chủ đề, G=Điểm, H=Xếp loại) và I hiện là "Số lần làm"
+  if (col5 !== "Loại bài" || col6 !== "Chủ đề" || !isScoreHeader(col7) || col8 !== "Xếp loại" || col9 !== "Số lần làm") {
+    return;
+  }
+
+  sh.insertColumnBefore(9);
+  sh.getRange(1, 1, 1, 11).setValues([[
+    "ID", "Họ tên", "Trường", "Lớp",
+    "Loại bài", "Chủ đề", "Điểm", "Xếp loại", "Kết quả", "Số lần làm", "Thời gian bắt đầu làm bài"
+  ]]);
+  sh.getRange(1, 1, 1, 11).setFontWeight("bold");
+
+  if (lastRow > 1) {
+    var scoreVals = sh.getRange(2, 7, lastRow - 1, 1).getValues(); // G - Điểm
+    var resultVals = [];
+    for (var i = 0; i < scoreVals.length; i++) {
+      resultVals.push([computeResultText("", scoreVals[i][0])]);
+    }
+    sh.getRange(2, 9, resultVals.length, 1).setValues(resultVals); // I - Kết quả
+  }
+}
+
+// ======================================================
+// XÁC ĐỊNH MÀU TÔ DÒNG THEO XẾP LOẠI / KẾT QUẢ
+// Ưu tiên xếp loại cụ thể (chỉ có ở Kiểm tra khi Đạt); nếu không có
+// xếp loại thì dựa vào Kết quả Đạt/Chưa đạt (áp dụng cho cả Ôn tập).
+// Trả về null nếu không xác định được (không tô màu / bỏ màu cũ).
+// ======================================================
+function getRowHighlightColor(classification, resultText) {
+  var xl = String(classification || "").trim();
+  var kq = String(resultText || "").trim();
+  if (xl === "Xuất sắc") return "#FFE699"; // vàng gold
+  if (xl === "Giỏi") return "#C6E0B4";     // xanh lá
+  if (xl === "Khá") return "#BDD7EE";      // xanh dương
+  if (kq === "Chưa đạt") return "#F4CCCC"; // đỏ nhạt
+  if (kq === "Đạt") return "#E2EFDA";      // xanh lá rất nhạt (Đạt nhưng không có xếp loại cụ thể, VD Ôn tập)
+  return null; // không xác định -> không tô màu
+}
+
+// ======================================================
+// TÔ MÀU LẠI TOÀN BỘ DÒNG DỮ LIỆU CŨ (chạy tay 1 lần)
+// Vào Apps Script editor -> chọn hàm "backfillAllRowColors" trong danh
+// sách hàm cạnh nút ▶ Run -> bấm Run. Chỉ cần chạy 1 lần cho dữ liệu
+// đã có sẵn; các dòng mới sau này tự được tô màu ngay khi ghi.
+// ======================================================
+function backfillAllRowColors() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ss.getSheets();
+  for (var s = 0; s < sheets.length; s++) {
+    var sh = sheets[s];
+    var lastRow = sh.getLastRow();
+    var lastCol = sh.getLastColumn();
+    if (lastRow < 2 || lastCol < 9) continue;
+
+    var header = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    var col8 = String(header[7] || "").trim(); // H - Xếp loại
+    var col9 = String(header[8] || "").trim(); // I - Kết quả
+    // Chỉ áp dụng cho sheet đã đúng cấu trúc mới (có đủ 2 cột này)
+    if (col8 !== "Xếp loại" || col9 !== "Kết quả") continue;
+
+    var data = sh.getRange(2, 8, lastRow - 1, 2).getValues(); // H, I
+    for (var i = 0; i < data.length; i++) {
+      var color = getRowHighlightColor(data[i][0], data[i][1]);
+      sh.getRange(2 + i, 1, 1, lastCol).setBackground(color);
+    }
+  }
+}
+
+// ======================================================
+// LÀM SẠCH TÊN SHEET
+// ======================================================
+function sanitizeSheetName(name) {
+  var base = String(name || "").trim();
+  if (!base) {
+    base = "Chưa rõ trường";
+  }
+  // Các ký tự không được phép trong tên Sheet:
+  // : \ / ? * [ ]
+  base = base.replace(/[:\\\/?*\[\]]/g, " ");
+  base = base
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!base) {
+    base = "Chưa rõ trường";
+  }
+  return base.substring(0, 100);
+}
+
+// ======================================================
+// CHUẨN HÓA TEXT ĐỂ SO SÁNH
+// ======================================================
+function normalizeText(value) {
+  return String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+
+// ======================================================
+// SỬA DỮ LIỆU CŨ (chạy tay 1 lần): chuyển cột A..F (ID, Họ tên, Trường, Lớp,
+// Loại bài, Chủ đề) về dạng VĂN BẢN để lớp như "4/6" không còn là ngày.
+// Vào Apps Script editor -> chọn hàm "fixTextColumnsAllSheets" -> Run.
+// Hàm chỉ sửa các sheet đã có đủ tiêu đề cấu trúc 11 cột.
+// ======================================================
+function fixTextColumnsAllSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ss.getSheets();
+  var fixed = [];
+  for (var s = 0; s < sheets.length; s++) {
+    var sh = sheets[s];
+    var lastRow = sh.getLastRow();
+    if (lastRow < 2 || sh.getLastColumn() < 9) continue;
+    var header = sh.getRange(1, 1, 1, 9).getValues()[0];
+    if (
+      String(header[3] || "").trim() !== "Lớp" ||
+      String(header[7] || "").trim() !== "Xếp loại" ||
+      String(header[8] || "").trim() !== "Kết quả"
+    ) continue;
+    var rng = sh.getRange(2, 1, lastRow - 1, 6);
+    var shown = rng.getDisplayValues();   // đúng chữ đang hiển thị, ví dụ "4/6"
+    rng.setNumberFormat("@");             // đặt định dạng văn bản TRƯỚC
+    rng.setValues(shown);                 // rồi ghi lại -> giữ nguyên là chữ
+    fixed.push(sh.getName());
+  }
+  console.log("Đã sửa các sheet: " + fixed.join(", "));
+}
+
+// ########################################################################
+// ##  PHẦN THÊM MỚI: SẮP XẾP KẾT QUẢ THEO LỚP -> SỐ ID -> THỨ TỰ NỘP    ##
+// ##  (không sửa gì ở code cũ phía trên)                                ##
+// ########################################################################
+
+// Khóa sắp xếp: Lớp -> số cuối của ID (IC3 - 37 => 37)
+function sortKey_(id, cls) {
+  var s = String(id || "").trim();
+  var m = s.match(/(\d+)\s*$/);
+  return {
+    cls: String(cls || "").trim().replace(/\s+/g, " ").toLowerCase(),
+    num: m ? parseInt(m[1], 10) : Number.MAX_SAFE_INTEGER,
+    id: s.toLowerCase()
+  };
+}
+
+function sortCompare_(a, b) {
+  if (a.cls !== b.cls) return a.cls.localeCompare(b.cls, "vi", { numeric: true });
+  if (a.num !== b.num) return a.num < b.num ? -1 : 1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+}
+
+// Sắp xếp lại mọi sheet trường. Chạy tay: chọn "sortAllSheets" -> Run.
+function sortAllSheets() {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(2000); // v8: chỉ chờ rất ngắn, bận thì bỏ qua để KHÔNG chặn học sinh nộp bài
+  } catch (e) {
+    console.warn("Hệ thống đang bận, bỏ qua lần sắp xếp này.");
+    return;
+  }
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var done = [];
+    ss.getSheets().forEach(function (sh) {
+      var lastRow = sh.getLastRow();
+      if (lastRow < 3 || sh.getLastColumn() < 11) return;
+      var hdr = sh.getRange(1, 1, 1, 11).getValues()[0];
+      // Chỉ xử lý sheet đúng cấu trúc 11 cột của hệ thống
+      if (String(hdr[3]).trim() !== "Lớp" || String(hdr[8]).trim() !== "Kết quả") return;
+
+      var total = lastRow - 1;
+      var allRng = sh.getRange(2, 1, total, 11);
+      var allVals = allRng.getValues();
+      var allBgs = allRng.getBackgrounds();
+      // v8: loại bỏ dòng trắng (cột A và B đều rỗng) -> dồn gọn dữ liệu
+      var vals = [], bgs = [];
+      for (var q = 0; q < total; q++) {
+        if (String(allVals[q][0]).trim() === "" && String(allVals[q][1]).trim() === "") continue;
+        vals.push(allVals[q]);
+        bgs.push(allBgs[q]);
+      }
+      var n = vals.length;
+      var blanksRemoved = total - n;
+      if (n < 1) return;
+      var rng = sh.getRange(2, 1, n, 11);
+
+      var idx = [];
+      for (var i = 0; i < n; i++) idx.push(i);
+      idx.sort(function (a, b) {
+        var ra = vals[a], rb = vals[b];
+        // 1) Lớp -> số cuối của ID -> ID
+        var c = sortCompare_(sortKey_(ra[0], ra[3]), sortKey_(rb[0], rb[3]));
+        if (c) return c;
+        // 2) Họ tên (gom đúng học sinh khi ID trống)
+        c = String(ra[1]).trim().toLowerCase().localeCompare(String(rb[1]).trim().toLowerCase(), "vi");
+        if (c) return c;
+        // 3) Loại bài (Ôn tập / Kiểm tra), 4) Chủ đề -> các lần làm cùng bài nằm liền nhau
+        c = String(ra[4]).trim().localeCompare(String(rb[4]).trim(), "vi");
+        if (c) return c;
+        c = String(ra[5]).trim().localeCompare(String(rb[5]).trim(), "vi");
+        if (c) return c;
+        // 5) Số lần làm tăng dần (1, 2, 3...), cuối cùng giữ thứ tự nộp cũ
+        return (Number(ra[9]) || 0) - (Number(rb[9]) || 0) || a - b;
+      });
+
+      // Bỏ qua nếu đã đúng thứ tự (đỡ ghi lại không cần thiết)
+      var changed = blanksRemoved > 0;
+      for (var k = 0; k < n && !changed; k++) if (idx[k] !== k) { changed = true; break; }
+      if (!changed) return;
+
+      var fmt = [];
+      for (var r = 0; r < n; r++) fmt.push(["@", "@", "@", "@", "@", "@", "@", "@", "@", "0", "@"]);
+      rng.setNumberFormats(fmt);
+      rng.setValues(idx.map(function (k) { return vals[k]; }));
+      rng.setBackgrounds(idx.map(function (k) { return bgs[k]; })); // giữ màu từng dòng
+      if (blanksRemoved > 0) {
+        // xóa phần đuôi còn thừa sau khi dồn dòng (chỉ cột A..K)
+        var tail = sh.getRange(2 + n, 1, blanksRemoved, 11);
+        tail.clearContent();
+        tail.setBackground(null);
+      }
+      done.push(sh.getName());
+    });
+    SpreadsheetApp.flush();
+    console.log("Đã sắp xếp: " + (done.join(", ") || "(không có sheet nào cần sắp xếp)"));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Chạy 1 lần để tự sắp xếp mỗi 5 phút (kết quả mới nộp sẽ tự về đúng chỗ)
+function setupAutoSort() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "sortAllSheets") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("sortAllSheets").timeBased().everyMinutes(5).create();
+}
+
+// ########################################################################
+// ##  v8: DỌN DÒNG TRÙNG + DÒNG TRẮNG TRONG BẢNG ĐIỂM HIỆN CÓ (chạy tay)  ##
+// ########################################################################
+// Cách dùng (Apps Script editor, chọn hàm cạnh nút ▶ Run):
+//   0) File > Make a copy của bảng tính để sao lưu (khuyến nghị).
+//   1) Chạy "previewDuplicateRows"  -> CHỈ XEM, không sửa gì; xem kết quả ở Execution log.
+//   2) Thấy đúng rồi thì chạy "removeDuplicateRows" -> xóa thật.
+// Quy tắc: 2 dòng là TRÙNG khi cùng ID, Họ tên, Trường, Lớp, Loại bài, Chủ đề, Điểm
+// VÀ cùng "Thời gian bắt đầu làm bài" (cột K). Giữ dòng ĐẦU TIÊN, xóa các dòng sau.
+// Dòng không có thời gian bắt đầu (dữ liệu rất cũ) thì KHÔNG bao giờ bị xóa.
+// Sau khi xóa, cột "Số lần làm" được đánh số lại 1,2,3... chỉ cho những nhóm
+// (học sinh + bài) có dòng bị xóa. Dòng trắng (cột A và B đều rỗng) cũng được dồn gọn.
+function previewDuplicateRows() { cleanDuplicateRows_(true); }
+function removeDuplicateRows() { cleanDuplicateRows_(false); }
+
+function attemptGroupKey_(r) {
+  var who = String(r[0]).trim()
+    ? "id:" + normalizeText(r[0])
+    : "ten:" + normalizeText(r[1]) + "|" + normalizeText(r[2]);
+  return [who, normalizeText(r[3]), normalizeText(r[4]), normalizeText(r[5])].join("|");
+}
+
+function cleanDuplicateRows_(dryRun) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000); // không chạy chồng với lúc học sinh đang nộp bài
+  } catch (e) {
+    console.warn("Hệ thống đang bận, hãy chạy lại sau ít phút.");
+    return;
+  }
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var totalDup = 0, totalBlank = 0;
+    var tag = dryRun ? "[XEM TRƯỚC - chưa sửa gì] " : "[ĐÃ XÓA] ";
+
+    ss.getSheets().forEach(function (sh) {
+      var lastRow = sh.getLastRow();
+      if (lastRow < 2 || sh.getLastColumn() < 11) return;
+      var hdr = sh.getRange(1, 1, 1, 11).getValues()[0];
+      if (String(hdr[3]).trim() !== "Lớp" || String(hdr[8]).trim() !== "Kết quả") return;
+
+      var total = lastRow - 1;
+      var rng = sh.getRange(2, 1, total, 11);
+      var vals = rng.getDisplayValues(); // đúng chữ đang hiển thị (lớp "4/6" không thành ngày)
+      var bgs = rng.getBackgrounds();
+
+      var seen = {}, affected = {}, kept = [], keptBg = [], dupInfo = [], blanks = 0;
+      for (var i = 0; i < total; i++) {
+        var r = vals[i];
+        if (String(r[0]).trim() === "" && String(r[1]).trim() === "") { blanks++; continue; }
+        var start = String(r[10]).trim();
+        if (start) {
+          var key = [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[10]].map(normalizeText).join("|");
+          if (seen[key]) {
+            affected[attemptGroupKey_(r)] = true;
+            dupInfo.push("dòng " + (i + 2) + " (" + r[1] + ", " + r[6] + ", " + r[10] + ")");
+            continue;
+          }
+          seen[key] = true;
+        }
+        kept.push(r.slice());
+        keptBg.push(bgs[i]);
+      }
+
+      if (!dupInfo.length && !blanks) return;
+      totalDup += dupInfo.length;
+      totalBlank += blanks;
+
+      // Đánh số lại "Số lần làm" cho các nhóm có dòng bị xóa
+      var groups = {};
+      for (var k = 0; k < kept.length; k++) {
+        var gk = attemptGroupKey_(kept[k]);
+        if (!affected[gk]) continue;
+        (groups[gk] = groups[gk] || []).push(k);
+      }
+      Object.keys(groups).forEach(function (gk) {
+        var idxs = groups[gk];
+        idxs.sort(function (a, b) {
+          return (parseInt(kept[a][9], 10) || 0) - (parseInt(kept[b][9], 10) || 0) || a - b;
+        });
+        for (var n = 0; n < idxs.length; n++) kept[idxs[n]][9] = String(n + 1);
+      });
+
+      console.log(tag + "Sheet \"" + sh.getName() + "\": " + dupInfo.length + " dòng trùng, " + blanks + " dòng trắng."
+        + (dupInfo.length ? "\n   Trùng: " + dupInfo.join("; ") : ""));
+
+      if (dryRun || !kept.length) return;
+
+      var out = kept.map(function (r) {
+        var row = r.slice();
+        var num = parseInt(row[9], 10);
+        row[9] = isNaN(num) ? "" : num;
+        return row;
+      });
+      var fmt = [];
+      for (var f = 0; f < out.length; f++) fmt.push(["@", "@", "@", "@", "@", "@", "@", "@", "@", "0", "@"]);
+      var dst = sh.getRange(2, 1, out.length, 11);
+      dst.setNumberFormats(fmt);
+      dst.setValues(out);
+      dst.setBackgrounds(keptBg);
+      var removed = total - out.length;
+      if (removed > 0) {
+        var tail = sh.getRange(2 + out.length, 1, removed, 11);
+        tail.clearContent();
+        tail.setBackground(null);
+      }
+    });
+
+    SpreadsheetApp.flush();
+    console.log(tag + "TỔNG: " + totalDup + " dòng trùng, " + totalBlank + " dòng trắng."
+      + (dryRun ? " Nếu đúng, hãy chạy removeDuplicateRows." : ""));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ########################################################################
+// ##  APP "KẾT QUẢ HỌC SINH" (mới) — xem theo trường/lớp/học sinh,       ##
+// ##  quản lý danh sách học sinh + giáo viên phụ trách.                 ##
+// ##  Không đụng tới logic nhận bài / xử lý hàng đợi phía trên.         ##
+// ########################################################################
+
+// Quyền truy cập: xem phần ĐĂNG NHẬP & PHÂN QUYỀN ở cuối file (xác thực bằng tên, đối chiếu sheet Danh sách user).
+
+var ROSTER_SHEET = "_HOC_SINH"; // A=ID, B=Họ tên, C=Ngày sinh, D=Trường, E=Lớp, F=Giáo viên phụ trách
+
+function getRosterSheet_(createIfMissing) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(ROSTER_SHEET);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(ROSTER_SHEET);
+    sh.getRange(1, 1, 1, 6).setValues([[
+      "Mã số HS", "Họ tên", "Ngày sinh", "Trường", "Lớp", "Giáo viên phụ trách"
+    ]]);
+    sh.getRange(1, 1, 1, 6).setFontWeight("bold");
+    sh.getRange("A:A").setNumberFormat("@");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// v1.0.10: đọc sheet 1 lần cho mỗi request (trước đây phân quyền + xử lý đọc 2-3 lần). Mọi hàm GHI vào _HOC_SINH
+// phải gọi rosterInvalidate_() để lần đọc kế tiếp lấy dữ liệu mới.
+var ROSTER_CACHE_ = null;
+function rosterInvalidate_() { ROSTER_CACHE_ = null; }
+function appRosterRows_() {
+  if (ROSTER_CACHE_) return ROSTER_CACHE_.slice();
+  var sh = getRosterSheet_(true);
+  var last = sh.getLastRow(), out = [];
+  if (last >= 2) {
+    out = sh.getRange(2, 1, last - 1, 6).getDisplayValues()
+      .filter(function (r) { return String(r[0]).trim() || String(r[1]).trim(); })
+      .map(function (r) {
+        return {
+          id: String(r[0]).trim(), name: String(r[1]).trim(), dob: String(r[2]).trim(),
+          school: String(r[3]).trim(), cls: String(r[4]).trim(), teacher: String(r[5]).trim()
+        };
+      });
+  }
+  ROSTER_CACHE_ = out;
+  return out.slice();
+}
+
+// Các sheet kết quả của trường (sheet có tiêu đề "Loại bài" ở cột E và "Chủ đề" ở cột F)
+function appResultSheetNames_() {
+  var names = [];
+  SpreadsheetApp.getActiveSpreadsheet().getSheets().forEach(function (sh) {
+    if (sh.getLastColumn() < 11 || sh.getLastRow() < 1) return;
+    var h = sh.getRange(1, 1, 1, 11).getValues()[0];
+    if (String(h[4]).trim() === "Loại bài" && String(h[5]).trim() === "Chủ đề") names.push(sh.getName());
+  });
+  return names;
+}
+
+// Các dòng kết quả (11 cột) của 1 trường; [] nếu chưa có sheet
+function appResultRows_(school) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sanitizeSheetName(school));
+  if (!sh || sh.getLastRow() < 2 || sh.getLastColumn() < 11) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 11).getDisplayValues();
+}
+
+function appSchools_() {
+  var set = {};
+  appRosterRows_().forEach(function (r) { if (r.school) set[r.school] = true; });
+  // Không cần nhập danh sách học sinh trước: lấy luôn tên trường từ các sheet kết quả
+  appResultSheetNames_().forEach(function (n) { set[n] = true; });
+  return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi"); });
+}
+
+function appClasses_(school) {
+  var set = {};
+  appRosterRows_().forEach(function (r) { if (r.school === school && r.cls) set[r.cls] = true; });
+  appResultRows_(school).forEach(function (r) { var cl = String(r[3]).trim(); if (cl) set[cl] = true; });
+  return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
+}
+
+function scoreNum_(s) {
+  var m = String(s || "").match(/-?\d+(\.\d+)?/);
+  return m ? parseFloat(m[0]) : -Infinity;
+}
+
+// Đọc sheet kết quả của 1 trường (do luồng nhận bài ghi vào), gộp theo
+// học sinh -> chủ đề: điểm cao nhất, điểm mới nhất, lần làm cuối, số lần,
+// xếp loại (của điểm cao nhất), kết quả (của lần làm mới nhất).
+function appResultsForSchool_(school, rowsIn) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(sanitizeSheetName(school));
+  var byStudent = {};
+  if (!sh) return byStudent;
+  var last = sh.getLastRow();
+  if (last < 2) return byStudent;
+  var rows = rowsIn || sh.getRange(2, 1, last - 1, 11).getDisplayValues();
+  rows.forEach(function (r) {
+    var id = String(r[0]).trim();
+    var loai = String(r[4]).trim();
+    var chuDe = String(r[5]).trim();
+    if (!id || !chuDe) return;
+    var topic = loai ? (loai + " - " + chuDe) : chuDe; // gộp theo cả Loại bài + Chủ đề
+    byStudent[id] = byStudent[id] || {};
+    (byStudent[id][topic] = byStudent[id][topic] || []).push({
+      score: String(r[6]).trim(),
+      classification: String(r[7]).trim(),
+      ketqua: String(r[8]).trim(),
+      attempt: Number(r[9]) || 0,
+      time: String(r[10]).trim()
+    });
+  });
+  var agg = {};
+  Object.keys(byStudent).forEach(function (id) {
+    agg[id] = {};
+    Object.keys(byStudent[id]).forEach(function (topic) {
+      var arr = byStudent[id][topic];
+      var best = arr[0], latest = arr[0];
+      arr.forEach(function (a) {
+        if (scoreNum_(a.score) > scoreNum_(best.score)) best = a;
+        if ((a.attempt || 0) >= (latest.attempt || 0)) latest = a;
+      });
+      agg[id][topic] = {
+        diemCaoNhat: best.score,
+        diemMoiNhat: latest.score,
+        thoiGianCuoi: latest.time,
+        soLanLam: latest.attempt || arr.length,
+        xepLoai: best.classification,
+        ketQua: latest.ketqua
+      };
+    });
+  });
+  return agg;
+}
+
+// Dữ liệu cho 1 lớp: danh sách học sinh (có sẵn, kể cả chưa làm bài nào)
+// + bảng kết quả theo từng chủ đề đã gặp trong lớp đó (đúng bố cục Template.xlsx).
+function appClassData_(school, cls, roster0, rows0, results0) {
+  var rows = rows0 || appResultRows_(school);
+  var students = (roster0 || appRosterRows_()).filter(function (r) { return r.school === school && r.cls === cls; });
+  // Học sinh đã nộp bài nhưng chưa có trong _HOC_SINH -> vẫn hiện (lấy từ sheet kết quả)
+  var have = {};
+  students.forEach(function (s) { have[s.id] = true; });
+  var extra = [];
+  rows.forEach(function (r) {
+    var id = String(r[0]).trim();
+    if (!id || have[id] || normalizeText(r[3]) !== normalizeText(cls)) return;
+    have[id] = true;
+    extra.push({ id: id, name: String(r[1]).trim(), dob: "", school: school, cls: cls, teacher: "" });
+  });
+  extra.sort(function (a, b) { return sortCompare_(sortKey_(a.id, cls), sortKey_(b.id, cls)); });
+  var rosterTeacher = students.length ? students[0].teacher : "";
+  students = students.concat(extra);
+  var results = results0 || appResultsForSchool_(school, rows);
+  var topicSet = {};
+  students.forEach(function (s) {
+    var r = results[s.id];
+    if (r) Object.keys(r).forEach(function (t) { topicSet[t] = true; });
+  });
+  var byId = {};
+  students.forEach(function (s) { byId[s.id] = results[s.id] || {}; });
+  return {
+    teacher: classTeacherText_(school, cls, rosterTeacher),
+    students: students.map(function (s) { return { id: s.id, name: s.name, dob: s.dob }; }),
+    topics: Object.keys(topicSet).sort(function (a, b) { return a.localeCompare(b, "vi"); }),
+    results: byId
+  };
+}
+
+// Một lần gọi trả về cả trường: danh sách lớp + dữ liệu từng lớp (chỉ đọc mỗi sheet 1 lần).
+function appSchoolData_(school) {
+  var roster = appRosterRows_(), rows = appResultRows_(school), results = appResultsForSchool_(school, rows);
+  var set = {};
+  roster.forEach(function (r) { if (r.school === school && r.cls) set[r.cls] = true; });
+  rows.forEach(function (r) { var cl = String(r[3]).trim(); if (cl) set[cl] = true; });
+  var classes = Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
+  var byClass = {};
+  classes.forEach(function (c) { byClass[c] = appClassData_(school, c, roster, rows, results); });
+  return { classes: classes, byClass: byClass };
+}
+
+function appStudentData_(school, id) {
+  var row = appRosterRows_().filter(function (r) { return r.school === school && r.id === id; })[0];
+  if (!row) {
+    var found = appResultRows_(school).filter(function (r) { return String(r[0]).trim() === id; })[0];
+    if (found) row = { id: id, name: String(found[1]).trim(), dob: "", school: school, cls: String(found[3]).trim(), teacher: "" };
+  }
+  if (!row) return null;
+  var results = appResultsForSchool_(school);
+  return { student: row, results: results[id] || {} };
+}
+
+function appSaveStudent_(body) {
+  var id = String(body.id || "").trim();
+  var school = String(body.school || "").trim();
+  var oldId = String(body.oldId || "").trim() || id;
+  var oldSchool = String(body.oldSchool || "").trim() || school;
+  if (!id || !school) return { status: "error", message: "Thiếu mã số HS hoặc trường." };
+
+  var sh = getRosterSheet_(true);
+  var last = sh.getLastRow();
+  var rowIdx = -1;
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 4).getDisplayValues(); // A id, D school
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][0]).trim() === oldId && String(vals[i][3]).trim() === oldSchool) { rowIdx = i + 2; break; }
+    }
+  }
+  var rowVals = [[
+    id, String(body.name || "").trim(), String(body.dob || "").trim(),
+    school, String(body.cls || "").trim(), String(body.teacher || "").trim()
+  ]];
+  if (rowIdx === -1) {
+    sh.getRange(sh.getLastRow() + 1, 1, 1, 6).setValues(rowVals);
+  } else {
+    sh.getRange(rowIdx, 1, 1, 6).setValues(rowVals);
+  }
+  rosterInvalidate_();
+  return { status: "ok" };
+}
+
+function appDeleteStudent_(body) {
+  var sh = getRosterSheet_(false);
+  if (!sh) return { status: "ok" };
+  var id = String(body.id || "").trim();
+  var school = String(body.school || "").trim();
+  var last = sh.getLastRow();
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
+    for (var i = vals.length - 1; i >= 0; i--) {
+      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school) sh.deleteRow(i + 2);
+    }
+  }
+  rosterInvalidate_();
+  return { status: "ok" };
+}
+
+// Đặt tên giáo viên phụ trách cho CẢ LỚP (ghi vào mọi học sinh thuộc lớp đó;
+// lớp chưa có học sinh trong _HOC_SINH thì ghi vào sheet _PHAN_CONG).
+function appSaveTeacher_(body) {
+  var sh = getRosterSheet_(true);
+  var school = String(body.school || "").trim();
+  var cls = String(body.cls || "").trim();
+  var teacher = dedupeTeachers_(rawTeachers_(body.teacher)).join(", "); // bỏ tên trùng nhau
+  var last = sh.getLastRow(), found = false;
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 6).getDisplayValues();
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][3]).trim() === school && String(vals[i][4]).trim() === cls) {
+        sh.getRange(i + 2, 6).setValue(teacher);
+        found = true;
+      }
+    }
+  }
+  rosterInvalidate_();
+  // đồng bộ _PHAN_CONG: có học sinh -> xóa bản ghi thừa; chưa có học sinh -> lưu ở đây
+  var extra = appExtraAssign_().filter(function (e) { return !(e.school === school && e.cls === cls); });
+  var before = appExtraAssign_().length;
+  if (!found && teacher) extra.push({ school: school, cls: cls, teacher: teacher });
+  if (extra.length !== before || (!found && teacher)) writeExtraAssign_(extra);
+  return { status: "ok" };
+}
+
+// v1.0.10: "dấu vân tay" RẤT NHẸ của 1 lớp (không đọc dữ liệu, chỉ hỏi số dòng của các sheet + số phiên bản dữ liệu).
+// Giao diện hỏi mỗi vài giây; chỉ khi dấu vân tay đổi mới tải lại dữ liệu lớp -> cập nhật gần như tức thì mà không nặng máy chủ.
+// Bài mới nộp (ghi thêm dòng vào sheet kết quả) và mọi thao tác ghi của app đều làm dấu vân tay đổi.
+function appPing_(school, cls) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  function rows(name) { var sh = ss.getSheetByName(name); return sh ? sh.getLastRow() : 0; }
+  var sc = String(school || "").trim();
+  var sig = [rows(sanitizeSheetName(sc)), rows(ROSTER_SHEET), rows(ASSIGN_SHEET), dataVer_()].join(".");
+  return { status: "ok", sig: sig };
+}
+
+// ---- PHÂN CÔNG GIÁO VIÊN (tích chọn trường / lớp) ----
+// Nơi lưu: lớp có học sinh trong _HOC_SINH -> cột F "Giáo viên phụ trách".
+//          lớp CHƯA có học sinh trong _HOC_SINH (chỉ có trong sheet kết quả) -> sheet _PHAN_CONG.
+var ASSIGN_SHEET = "_PHAN_CONG"; // A=Trường, B=Lớp, C=Giáo viên (nhiều người cách nhau bằng dấu phẩy)
+var ASSIGN_CACHE_ = null;
+
+function getAssignSheet_(createIfMissing) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(ASSIGN_SHEET);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(ASSIGN_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([["Trường", "Lớp", "Giáo viên"]]).setFontWeight("bold");
+    sh.getRange("A:C").setNumberFormat("@");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// [{school, cls, teacher}] từ sheet _PHAN_CONG (đọc 1 lần mỗi lần chạy)
+function appExtraAssign_() {
+  if (ASSIGN_CACHE_) return ASSIGN_CACHE_;
+  var sh = getAssignSheet_(false), out = [];
+  if (sh && sh.getLastRow() >= 2) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 3).getDisplayValues().forEach(function (r) {
+      var s = String(r[0]).trim(), c = String(r[1]).trim(), t = String(r[2]).trim();
+      if (s && c && t) out.push({ school: s, cls: c, teacher: t });
+    });
+  }
+  ASSIGN_CACHE_ = out;
+  return out;
+}
+
+function writeExtraAssign_(list) {
+  var sh = getAssignSheet_(true), last = sh.getLastRow();
+  if (last >= 2) sh.getRange(2, 1, last - 1, 3).clearContent();
+  if (list.length) {
+    sh.getRange(2, 1, list.length, 3).setNumberFormat("@");
+    sh.getRange(2, 1, list.length, 3).setValues(list.map(function (e) { return [e.school, e.cls, e.teacher]; }));
+  }
+  ASSIGN_CACHE_ = null;
+}
+
+// Tách ô "Giáo viên phụ trách" thành danh sách tên gốc (giữ nguyên chữ hoa/dấu để ghi lại)
+function rawTeachers_(cell) {
+  return String(cell || "").split(/[,;\/\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+}
+
+// Gộp giáo viên của 1 lớp từ _HOC_SINH và _PHAN_CONG (không trùng)
+function classTeacherText_(school, cls, rosterTeacher) {
+  var seen = {}, out = [];
+  function add(cell) {
+    rawTeachers_(cell).forEach(function (n) { var k = foldName_(n); if (!seen[k]) { seen[k] = true; out.push(n); } });
+  }
+  add(rosterTeacher);
+  var nc = normalizeText(cls);
+  appExtraAssign_().forEach(function (e) { if (e.school === school && normalizeText(e.cls) === nc) add(e.teacher); });
+  return out.join(", ");
+}
+
+// Trả về mọi trường > lớp (kèm giáo viên hiện tại của lớp) + danh sách giáo viên đã có.
+function appAssignGet_() {
+  var roster = appRosterRows_();
+  var tree = {}, teacherLabel = {};
+  function cell(school, cls) {
+    var t = tree[school] || (tree[school] = {});
+    return t[cls] || (t[cls] = { cls: cls, count: 0, teacher: "", canAssign: true });
+  }
+  roster.forEach(function (r) {
+    if (!r.school || !r.cls) return;
+    var c = cell(r.school, r.cls);
+    c.count++;
+    if (r.teacher && !c.teacher) c.teacher = r.teacher;
+  });
+  appResultSheetNames_().forEach(function (school) {
+    appResultRows_(school).forEach(function (r) {
+      var cl = String(r[3]).trim();
+      if (cl) cell(school, cl);
+    });
+  });
+  appExtraAssign_().forEach(function (e) { cell(e.school, e.cls); });
+  var schools = Object.keys(tree).sort(function (a, b) { return a.localeCompare(b, "vi"); }).map(function (name) {
+    var classes = Object.keys(tree[name]).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); })
+      .map(function (k) {
+        var c = tree[name][k];
+        c.teacher = classTeacherText_(name, c.cls, c.teacher);
+        rawTeachers_(c.teacher).forEach(function (n) { var key = foldName_(n); if (!teacherLabel[key]) teacherLabel[key] = n; });
+        return c;
+      });
+    return { name: name, classes: classes };
+  });
+  var list = Object.keys(teacherLabel).map(function (k) { return teacherLabel[k]; })
+    .sort(function (a, b) { return a.localeCompare(b, "vi"); });
+  return { status: "ok", schools: schools, teachers: list };
+}
+
+// Khóa lớp thống nhất (trường + lớp không phân biệt hoa/thường, dấu cách)
+function ckey_(school, cls) { return String(school || "").trim() + "|" + normalizeText(cls); }
+function hasTeacher_(parts, key) { return parts.some(function (n) { return foldName_(n) === key; }); }
+function withoutTeacher_(parts, key) { return parts.filter(function (n) { return foldName_(n) !== key; }); }
+// Bỏ tên trùng (so không phân biệt hoa/thường/dấu), giữ tên xuất hiện trước
+function dedupeTeachers_(parts) {
+  var seen = {}, out = [];
+  parts.forEach(function (n) { var k = foldName_(n); if (k && !seen[k]) { seen[k] = true; out.push(String(n).trim()); } });
+  return out;
+}
+function sameTeachers_(a, b) {
+  if (a.length !== b.length) return false;
+  for (var i = 0; i < a.length; i++) if (String(a[i]).trim() !== String(b[i]).trim()) return false;
+  return true;
+}
+function badTeacherName_(name) { return /[,;\/\n]/.test(name); }
+
+// Duyệt cột F "Giáo viên phụ trách" của _HOC_SINH. fn(parts, school, cls) trả về danh sách giáo viên MỚI của dòng đó
+// (match(school, cls) = false thì bỏ qua; match = null thì xét mọi dòng). Chỉ ghi lại khi có thay đổi.
+// Trả về { keys: {lớp có trong _HOC_SINH}, changed: {lớp có thay đổi} } (khóa theo ckey_).
+function mapRosterTeachers_(match, fn) {
+  var sh = getRosterSheet_(true), last = sh.getLastRow(), keys = {}, changed = {};
+  if (last < 2) return { keys: keys, changed: changed };
+  var rng = sh.getRange(2, 6, last - 1, 1);
+  var kc = sh.getRange(2, 4, last - 1, 2).getDisplayValues(), cur = rng.getDisplayValues(), col = [], dirty = false;
+  for (var i = 0; i < cur.length; i++) {
+    var school = String(kc[i][0]).trim(), cls = String(kc[i][1]).trim(), txt = String(cur[i][0]), out = txt;
+    if (school && cls) {
+      var k = ckey_(school, cls);
+      keys[k] = true;
+      if (!match || match(school, cls)) {
+        var parts = rawTeachers_(txt), np = dedupeTeachers_(fn(parts, school, cls));
+        if (!sameTeachers_(parts, np)) { out = np.join(", "); changed[k] = true; dirty = true; }
+      }
+    }
+    col.push([out]);
+  }
+  if (dirty) { rng.setValues(col); rosterInvalidate_(); }
+  return { keys: keys, changed: changed };
+}
+
+// Giống trên nhưng cho sheet _PHAN_CONG (lớp chưa có học sinh). additions = các dòng mới cần thêm. Trả về { lớp có thay đổi }.
+function mapExtraTeachers_(match, fn, additions) {
+  var extra = appExtraAssign_().map(function (e) { return { school: e.school, cls: e.cls, teacher: e.teacher }; });
+  var changed = {}, any = false;
+  extra.forEach(function (e) {
+    if (match && !match(e.school, e.cls)) return;
+    var parts = rawTeachers_(e.teacher), np = dedupeTeachers_(fn(parts, e));
+    if (!sameTeachers_(parts, np)) { e.teacher = np.join(", "); changed[ckey_(e.school, e.cls)] = true; any = true; }
+  });
+  (additions || []).forEach(function (a) { extra.push(a); changed[ckey_(a.school, a.cls)] = true; any = true; });
+  if (any) writeExtraAssign_(extra.filter(function (e) { return String(e.teacher).trim(); }));
+  return changed;
+}
+
+// body.teacher = tên giáo viên; body.sel = JSON mảng [{school, cls}, ...] các lớp được tích;
+// body.mode = "add" (mặc định: thêm vào, lớp có thể có nhiều giáo viên) | "replace" (thay hết giáo viên cũ của các lớp được tích).
+// Lớp được tích -> có giáo viên này (không bao giờ ghi trùng 1 người 2 lần). Lớp bỏ tích -> gỡ giáo viên này (giữ người khác).
+function appAssignSave_(body) {
+  var teacher = String(body.teacher || "").trim();
+  if (!teacher) return { status: "error", message: "Chưa nhập tên giáo viên." };
+  if (badTeacherName_(teacher)) return { status: "error", message: "Tên giáo viên không được chứa dấu , ; / — mỗi lần chỉ nhập 1 người." };
+  var key = foldName_(teacher), mode = body.mode === "replace" ? "replace" : "add";
+  var sel;
+  try { sel = JSON.parse(String(body.sel || "[]")); } catch (e) { return { status: "error", message: "Dữ liệu phân công không hợp lệ." }; }
+  var want = {};
+  (sel || []).forEach(function (x) {
+    var s = String(x.school || "").trim(), c = String(x.cls || "").trim();
+    if (s && c) want[ckey_(s, c)] = { school: s, cls: c };
+  });
+
+  var addedK = {}, removedK = {}, ev = newLogEvents_(), by = String(body.ten || "").trim();
+  // Mọi lớp được tích đều phải có lượt "đang nhận lớp" của giáo viên này (kể cả lớp đã phân công từ trước mà nhật ký chưa có)
+  Object.keys(want).forEach(function (k) { logIn_(ev, want[k].school, want[k].cls, teacher); });
+  // 1) Lớp có học sinh trong _HOC_SINH -> cột F
+  var r = mapRosterTeachers_(null, function (parts, school, cls) {
+    var k = ckey_(school, cls), has = hasTeacher_(parts, key);
+    if (want[k]) {
+      if (mode === "replace") {
+        parts.forEach(function (n) { if (foldName_(n) !== key) logOut_(ev, school, cls, n); });
+        if (has && parts.length === 1) return parts; addedK[k] = true; return [teacher];
+      }
+      if (has) return parts;
+      addedK[k] = true; return parts.concat([teacher]);
+    }
+    if (has) { removedK[k] = true; logOut_(ev, school, cls, teacher); }
+    return has ? withoutTeacher_(parts, key) : parts;
+  });
+
+  // 2) Lớp chưa có học sinh trong _HOC_SINH -> sheet _PHAN_CONG
+  var existing = {};
+  appExtraAssign_().forEach(function (e) { existing[ckey_(e.school, e.cls)] = true; });
+  var adds = [];
+  Object.keys(want).forEach(function (k) {
+    if (!r.keys[k] && !existing[k]) adds.push({ school: want[k].school, cls: want[k].cls, teacher: teacher });
+  });
+  var ex = mapExtraTeachers_(null, function (parts, e) {
+    var k = ckey_(e.school, e.cls), has = hasTeacher_(parts, key);
+    if (want[k]) {
+      if (r.keys[k]) return mode === "replace" ? [] : (has ? withoutTeacher_(parts, key) : parts); // giáo viên đã nằm ở _HOC_SINH
+      if (mode === "replace") {
+        parts.forEach(function (n) { if (foldName_(n) !== key) logOut_(ev, e.school, e.cls, n); });
+        if (has && parts.length === 1) return parts; addedK[k] = true; return [teacher];
+      }
+      if (has) return parts;
+      addedK[k] = true; return parts.concat([teacher]);
+    }
+    if (has) { removedK[k] = true; logOut_(ev, e.school, e.cls, teacher); }
+    return has ? withoutTeacher_(parts, key) : parts;
+  }, adds);
+  adds.forEach(function (a) { addedK[ckey_(a.school, a.cls)] = true; });
+
+  var lg = handoverApplySafe_(ev, by, "Tự ghi từ phân công");
+  return { status: "ok", added: Object.keys(addedK).length, removed: Object.keys(removedK).length, logOpened: lg.opened, logClosed: lg.closed, logError: lg.error || "" };
+}
+
+// SỬA / XÓA phân công có sẵn.
+//  body.teacher = tên giáo viên hiện tại (bắt buộc)
+//  body.newTeacher = tên mới (đổi người / sửa tên); để trống = GỠ giáo viên này
+//  body.school + body.cls = chỉ áp dụng cho 1 lớp; bỏ trống = áp dụng cho MỌI lớp của giáo viên đó
+function appAssignChange_(body) {
+  var oldT = String(body.teacher || "").trim(), newT = String(body.newTeacher || "").trim();
+  var school = String(body.school || "").trim(), cls = String(body.cls || "").trim();
+  if (!oldT) return { status: "error", message: "Thiếu tên giáo viên." };
+  if (badTeacherName_(newT)) return { status: "error", message: "Tên giáo viên không được chứa dấu , ; / — mỗi lần chỉ nhập 1 người." };
+  var ko = foldName_(oldT), scoped = !!(school && cls), nc = normalizeText(cls);
+  function match(s, c) { return !scoped || (s === school && normalizeText(c) === nc); }
+  var ev = newLogEvents_(), by = String(body.ten || "").trim(), rename = !!newT && !scoped;
+  function fn(parts, a, b) {
+    if (!hasTeacher_(parts, ko)) return parts;
+    var sc = b !== undefined ? a : a.school, cl = b !== undefined ? b : a.cls;
+    if (!rename) logOut_(ev, sc, cl, oldT);          // gỡ, hoặc đổi sang giáo viên khác ở 1 lớp -> trả lớp cho người cũ
+    if (newT && !rename) logIn_(ev, sc, cl, newT);   // ... và người mới nhận lớp
+    return newT ? parts.map(function (n) { return foldName_(n) === ko ? newT : n; }) : withoutTeacher_(parts, ko);
+  }
+  var r = mapRosterTeachers_(match, fn), ex = mapExtraTeachers_(match, fn, []);
+  var all = {};
+  [r.changed, ex].forEach(function (m) { Object.keys(m).forEach(function (k) { all[k] = true; }); });
+  var lg = { opened: 0, closed: 0 };
+  try {
+    if (rename && Object.keys(all).length) handoverRename_(oldT, newT); // sửa tên = cùng 1 người, đổi tên trong nhật ký
+  } catch (err) { lg.error = String(err && err.message || err); }
+  var lg2 = handoverApplySafe_(ev, by, "Tự ghi từ phân công");
+  return { status: "ok", changed: Object.keys(all).length, logOpened: lg2.opened, logClosed: lg2.closed, logError: lg.error || lg2.error || "" };
+}
+
+// ---- ĐIỂM DANH ----
+var ATT_SHEET = "_DIEM_DANH"; // A=Ngày (yyyy-mm-dd), B=Trường, C=Lớp, D=Mã số HS, E=Trạng thái, F=Ghi chú
+var ATT_STATUSES = ["Có mặt", "Vắng có phép", "Vắng không phép", "Đi muộn"];
+
+function getAttSheet_(createIfMissing) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(ATT_SHEET);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(ATT_SHEET);
+    sh.getRange(1, 1, 1, 6).setValues([["Ngày", "Trường", "Lớp", "Mã số HS", "Trạng thái", "Ghi chú"]]).setFontWeight("bold");
+    sh.getRange("A:A").setNumberFormat("@");
+    sh.getRange("D:D").setNumberFormat("@");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+// Điểm danh của 1 lớp trong 1 ngày + thống kê số buổi vắng của cả lớp.
+function appAttendGet_(school, cls, date) {
+  var out = { records: {}, stats: {}, sessions: 0 };
+  var sh = getAttSheet_(false);
+  if (!sh || sh.getLastRow() < 2) return out;
+  var rows = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getDisplayValues();
+  var dates = {};
+  rows.forEach(function (r) {
+    if (String(r[1]).trim() !== school || normalizeText(r[2]) !== normalizeText(cls)) return;
+    var id = String(r[3]).trim(), d = String(r[0]).trim(), st = String(r[4]).trim();
+    dates[d] = true;
+    var s = out.stats[id] = out.stats[id] || { total: 0, absent: 0, late: 0 };
+    s.total++;
+    if (st.indexOf("Vắng") === 0) s.absent++;
+    if (st === "Đi muộn") s.late++;
+    if (d === date) out.records[id] = { status: st, note: String(r[5]).trim() };
+  });
+  out.sessions = Object.keys(dates).length;
+  return out;
+}
+
+// Ghi đè điểm danh của lớp trong ngày (xóa dòng cũ cùng ngày/trường/lớp rồi ghi mới).
+function appAttendSave_(body) {
+  var school = String(body.school || "").trim(), cls = String(body.cls || "").trim(), date = String(body.date || "").trim();
+  if (!school || !cls || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { status: "error", message: "Thiếu trường, lớp hoặc ngày không hợp lệ." };
+  var list;
+  try { list = JSON.parse(body.data || "[]"); } catch (e) { return { status: "error", message: "Dữ liệu điểm danh không hợp lệ." }; }
+  var sh = getAttSheet_(true), last = sh.getLastRow();
+  var keep = last < 2 ? [] : sh.getRange(2, 1, last - 1, 6).getDisplayValues().filter(function (r) {
+    return !(String(r[0]).trim() === date && String(r[1]).trim() === school && normalizeText(r[2]) === normalizeText(cls));
+  });
+  var add = [];
+  list.forEach(function (x) {
+    var id = String(x.id || "").trim();
+    if (!id) return;
+    var st = ATT_STATUSES.indexOf(x.status) > -1 ? x.status : "Có mặt";
+    add.push([date, school, cls, id, st, String(x.note || "").trim()]);
+  });
+  var all = keep.concat(add);
+  if (last >= 2) sh.getRange(2, 1, last - 1, 6).clearContent();
+  if (all.length) sh.getRange(2, 1, all.length, 6).setValues(all);
+  return { status: "ok", saved: add.length };
+}
+
+// ---- ĐIỂM DANH DẠNG BẢNG (mỗi cột là 1 tiết; ô ghi x / V / NL / Mới) ----
+// _DD_BUOI : A=Trường, B=Lớp, C=Tiết, D=Ngày (yyyy-mm-dd), E=Giáo viên, F=Bài dạy, G=Hoàn thành ("1" hoặc rỗng)
+// _DD_O    : A=Trường, B=Lớp, C=Mã số HS, D=Tiết, E=Giá trị (x | V | NL | Mới)
+//            dòng có Tiết = "ghichu" thì E là ghi chú của học sinh đó.
+var GRID_SESSION_SHEET = "_DD_BUOI";
+var GRID_CELL_SHEET = "_DD_O";
+var GRID_SESSION_HEAD = ["Trường", "Lớp", "Tiết", "Ngày", "Giáo viên", "Bài dạy", "Hoàn thành"];
+var GRID_CELL_HEAD = ["Trường", "Lớp", "Mã số HS", "Tiết", "Giá trị"];
+var GRID_VALUES = ["x", "V", "NL", "Mới"];
+
+function getGridSheet_(name, headers, createIfMissing) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight("bold");
+    sh.getRange("A:G").setNumberFormat("@");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function gridRows_(sh, ncol) {
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, ncol).getDisplayValues();
+}
+function gridWrite_(sh, ncol, rows) {
+  var last = sh.getLastRow();
+  if (last >= 2) sh.getRange(2, 1, last - 1, ncol).clearContent();
+  if (rows.length) {
+    // chỉ định dạng văn bản cho phần dòng MỚI thêm (các dòng cũ đã là văn bản) -> bớt 1 lần gọi nặng mỗi lần lưu
+    if (rows.length + 1 > last) sh.getRange(Math.max(2, last + 1), 1, rows.length + 1 - Math.max(1, last), ncol).setNumberFormat("@");
+    sh.getRange(2, 1, rows.length, ncol).setValues(rows);
+  }
+}
+
+// Toàn bộ bảng điểm danh của 1 lớp.
+function appGridGet_(school, cls) {
+  var nc = normalizeText(cls), out = { sessions: [], cells: {}, notes: {}, columns: [], extra: {} };
+  gridRows_(getGridSheet_(GRID_SESSION_SHEET, GRID_SESSION_HEAD, false), 7).forEach(function (r) {
+    if (String(r[0]).trim() !== school || normalizeText(r[1]) !== nc) return;
+    var t = parseInt(r[2], 10);
+    if (!t) return;
+    out.sessions.push({ tiet: t, ngay: String(r[3]).trim(), gv: String(r[4]).trim(), bai: String(r[5]).trim(), done: String(r[6]).trim() === "1" });
+  });
+  gridRows_(getGridSheet_(GRID_CELL_SHEET, GRID_CELL_HEAD, false), 5).forEach(function (r) {
+    if (String(r[0]).trim() !== school || normalizeText(r[1]) !== nc) return;
+    var id = String(r[2]).trim(), t = String(r[3]).trim(), v = String(r[4]).trim();
+    if (!id) return;
+    if (t.indexOf("c:") === 0) {
+      if (!v) return;
+      if (id === "_cot") out.columns.push({ id: t.slice(2), name: v });
+      else (out.extra[id] = out.extra[id] || {})[t.slice(2)] = v;
+    }
+    else if (t === "ghichu") { if (v) out.notes[id] = v; }
+    else if (GRID_VALUES.indexOf(v) > -1) { (out.cells[id] = out.cells[id] || {})[t] = v; }
+  });
+  return out;
+}
+
+// body.data = JSON { sessions:[{tiet,ngay,gv,bai,done}], cells:[{id,tiet,val}], notes:[{id,note}] } — chỉ các thay đổi.
+// Chỉ quản lý được sửa "Bài dạy"; giáo viên sửa ngày, hoàn thành, ô điểm danh, ghi chú.
+function appGridSave_(body, role) {
+  var school = String(body.school || "").trim(), cls = String(body.cls || "").trim();
+  if (!school || !cls) return { status: "error", message: "Thiếu trường hoặc lớp." };
+  var d;
+  try { d = JSON.parse(body.data || "{}"); } catch (e) { return { status: "error", message: "Dữ liệu điểm danh không hợp lệ." }; }
+  var nc = normalizeText(cls);
+
+  if (role !== "manager") {
+    var deny = gridTeacherCheck_(school, cls, String(body.ten || ""), d);
+    if (deny) return { status: "error", message: deny };
+  }
+
+  // 1) Thông tin từng tiết
+  if (d.sessions && d.sessions.length) {
+    var shS = getGridSheet_(GRID_SESSION_SHEET, GRID_SESSION_HEAD, true);
+    var rowsS = gridRows_(shS, 7), idx = {}, del = {};
+    rowsS.forEach(function (r, i) {
+      if (String(r[0]).trim() === school && normalizeText(r[1]) === nc) idx[parseInt(r[2], 10)] = i;
+    });
+    d.sessions.forEach(function (x) {
+      var t = parseInt(x.tiet, 10);
+      if (!(t >= 1 && t <= 300)) return;
+      var ngay = /^\d{4}-\d{2}-\d{2}$/.test(String(x.ngay || "")) ? String(x.ngay) : "";
+      var gv = String(x.gv || "").trim(), bai = String(x.bai || "").trim(), done = x.done ? "1" : "";
+      var i = idx[t];
+      if (role !== "manager") bai = (i !== undefined) ? String(rowsS[i][5]).trim() : "";
+      var empty = !ngay && !gv && !bai && !done;
+      if (i !== undefined) {
+        if (empty) del[i] = true; else rowsS[i] = [school, cls, String(t), ngay, gv, bai, done];
+      } else if (!empty) {
+        idx[t] = rowsS.length;
+        rowsS.push([school, cls, String(t), ngay, gv, bai, done]);
+      }
+    });
+    gridWrite_(shS, 7, rowsS.filter(function (r, i) { return !del[i]; }));
+  }
+
+  // 2) Ô điểm danh + ghi chú
+  var cells = d.cells || [], notes = d.notes || [], cols = d.cols || [], extra = d.extra || [];
+  if (cells.length || notes.length || cols.length || extra.length) {
+    var shC = getGridSheet_(GRID_CELL_SHEET, GRID_CELL_HEAD, true);
+    var rowsC = gridRows_(shC, 5), ix = {}, delC = {};
+    rowsC.forEach(function (r, i) {
+      if (String(r[0]).trim() === school && normalizeText(r[1]) === nc) ix[String(r[2]).trim() + "|" + String(r[3]).trim()] = i;
+    });
+    function put(id, t, val) {
+      var k = id + "|" + t, i = ix[k];
+      if (i !== undefined) {
+        if (!val) delC[i] = true; else { rowsC[i][4] = val; delete delC[i]; }
+      } else if (val) {
+        ix[k] = rowsC.length;
+        rowsC.push([school, cls, id, t, val]);
+      }
+    }
+    cells.forEach(function (x) {
+      var id = String(x.id || "").trim(), t = parseInt(x.tiet, 10), v = String(x.val || "").trim();
+      if (!id || !(t >= 1 && t <= 300)) return;
+      if (v && GRID_VALUES.indexOf(v) < 0) return;
+      put(id, String(t), v);
+    });
+    notes.forEach(function (x) {
+      var id = String(x.id || "").trim();
+      if (id) put(id, "ghichu", String(x.note || "").trim().slice(0, 500));
+    });
+    function putCol(id, col, val) {
+      if (id && /^k[0-9a-z]+$/.test(String(col))) put(id, "c:" + col, String(val || "").trim().slice(0, 500));
+    }
+    cols.forEach(function (x) { putCol("_cot", x.col, x.name); });
+    extra.forEach(function (x) { putCol(String(x.id || "").trim(), x.col, x.val); });
+    gridWrite_(shC, 5, rowsC.filter(function (r, i) { return !delC[i]; }));
+  }
+  return { status: "ok" };
+}
+
+
+// Giáo viên chỉ được ghi vào tiết của ngày mình dạy (cùng quy tắc với giao diện)
+function gridTeacherCheck_(school, cls, ten, d) {
+  var me = foldName_(ten), nc = normalizeText(cls);
+  var today = Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "yyyy-MM-dd");
+  var main = appRosterRows_().some(function (r) { return r.school === school && normalizeText(r.cls) === nc && splitTeachers_(r.teacher).indexOf(me) > -1; }) ||
+    splitTeachers_(classTeacherText_(school, cls, "")).indexOf(me) > -1;
+  var subs = appSubGet_(school, cls).entries;
+  function mine(date) {
+    if (!date) return true;
+    if (date > today) return false;
+    var on = subs.filter(function (s) { return s.from <= date && date <= s.to; });
+    var own = on.some(function (s) { return foldName_(s.teacher) === me; });
+    return main ? (own || !on.length) : own;
+  }
+  var dates = {};
+  appGridGet_(school, cls).sessions.forEach(function (s) { dates[s.tiet] = s.ngay; });
+  var ok = true;
+  (d.sessions || []).forEach(function (x) {
+    var t = parseInt(x.tiet, 10), ngay = String(x.ngay || "");
+    if (!mine(dates[t]) || !mine(ngay)) ok = false;
+    dates[t] = ngay;
+  });
+  (d.cells || []).forEach(function (x) { if (!mine(dates[parseInt(x.tiet, 10)])) ok = false; });
+  return ok ? "" : "Bạn chưa được cấp quyền.";
+}
+
+// ---- NHẬT KÝ NHẬN LỚP / TRẢ LỚP ----
+// Quản lý ghi lại thời điểm giáo viên NHẬN lớp và TRẢ lớp (giáo viên chỉ xem). Mỗi dòng = 1 lượt (nhận -> trả).
+// Sheet _NHAT_KY_LOP: A=Mã, B=Trường, C=Lớp, D=Giáo viên, E=Nhận lớp, F=Trả lớp (trống = đang nhận), G=Ghi chú, H=Người ghi
+// Thời gian lưu dạng chữ "yyyy-MM-dd HH:mm" (giờ Việt Nam), so sánh chuỗi = so sánh thời gian.
+var HANDOVER_SHEET = "_NHAT_KY_LOP";
+var HANDOVER_TZ = "Asia/Ho_Chi_Minh";
+var HANDOVER_COLS = 8;
+
+function getHandoverSheet_(createIfMissing) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(HANDOVER_SHEET);
+  if (!sh && createIfMissing) {
+    sh = ss.insertSheet(HANDOVER_SHEET);
+    sh.getRange(1, 1, 1, HANDOVER_COLS).setValues([["Mã", "Trường", "Lớp", "Giáo viên", "Nhận lớp", "Trả lớp", "Ghi chú", "Người ghi"]]).setFontWeight("bold");
+    sh.getRange("A:H").setNumberFormat("@");
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function handoverNow_(plusMs) { return Utilities.formatDate(new Date(Date.now() + (plusMs || 0)), HANDOVER_TZ, "yyyy-MM-dd HH:mm"); }
+
+// "" = không nhập; null = sai định dạng. Nhận cả "yyyy-MM-ddTHH:mm" (ô chọn giờ của trình duyệt).
+function handoverTime_(v) {
+  var s = String(v == null ? "" : v).trim().replace("T", " ");
+  if (!s) return "";
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):[0-5]\d$/.test(s)) return null;
+  return s;
+}
+
+function handoverRows_() {
+  var sh = getHandoverSheet_(false);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var out = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, HANDOVER_COLS).getDisplayValues().forEach(function (r, i) {
+    var id = String(r[0]).trim();
+    if (!id) return;
+    out.push({ row: i + 2, id: id, school: String(r[1]).trim(), cls: String(r[2]).trim(), teacher: String(r[3]).trim(),
+      inT: String(r[4]).trim(), outT: String(r[5]).trim(), note: String(r[6]), by: String(r[7]).trim() });
+  });
+  return out;
+}
+
+// ---- TỰ GHI NHẬT KÝ TỪ PHÂN CÔNG (v1.0.9) ----
+// Phân công / đổi / gỡ giáo viên sẽ tự ghi "nhận lớp" / "trả lớp" vào nhật ký (không cần bấm tay).
+// ev = { ins: {khóa: {school, cls, teacher}}, outs: {...} }  (khóa = ckey_ + "#" + tên không dấu)
+function newLogEvents_() { return { ins: {}, outs: {} }; }
+function logIn_(ev, school, cls, name) { if (name) ev.ins[ckey_(school, cls) + "#" + foldName_(name)] = { school: school, cls: cls, teacher: String(name).trim() }; }
+function logOut_(ev, school, cls, name) { if (name) ev.outs[ckey_(school, cls) + "#" + foldName_(name)] = { school: school, cls: cls, teacher: String(name).trim() }; }
+
+// Áp các sự kiện vào sheet nhật ký: outs -> đóng lượt đang mở; ins -> mở lượt mới nếu chưa có lượt đang mở.
+// at = giờ ghi (trống = bây giờ). Trả về { opened, closed }.
+function handoverApply_(ev, by, note, at) {
+  var outK = Object.keys(ev.outs), inK = Object.keys(ev.ins);
+  if (!outK.length && !inK.length) return { opened: 0, closed: 0 };
+  var sh = getHandoverSheet_(true), now = handoverNow_(), when = at || now, openSet = {}, closed = 0;
+  handoverRows_().forEach(function (r) {
+    if (r.outT) return;
+    var k = ckey_(r.school, r.cls) + "#" + foldName_(r.teacher);
+    if (ev.outs[k]) {
+      sh.getRange(r.row, 6).setValue(when < r.inT ? r.inT : when);
+      closed++;
+    } else openSet[k] = true;
+  });
+  var add = [];
+  inK.forEach(function (k) {
+    if (openSet[k]) return;
+    var e = ev.ins[k];
+    add.push([Utilities.getUuid().replace(/-/g, "").slice(0, 10), e.school, e.cls, handoverCanon_(e.school, e.cls, e.teacher), when, "", note || "", by || ""]);
+  });
+  if (add.length) {
+    var start = sh.getLastRow() + 1;
+    sh.getRange(start, 1, add.length, HANDOVER_COLS).setNumberFormat("@");
+    sh.getRange(start, 1, add.length, HANDOVER_COLS).setValues(add);
+  }
+  return { opened: add.length, closed: closed };
+}
+
+// Đổi tên giáo viên trong toàn bộ nhật ký (khi quản lý sửa tên ở màn Phân công).
+function handoverRename_(oldName, newName) {
+  var sh = getHandoverSheet_(false);
+  if (!sh) return 0;
+  var ko = foldName_(oldName), n = 0;
+  handoverRows_().forEach(function (r) {
+    if (foldName_(r.teacher) === ko && r.teacher !== newName) { sh.getRange(r.row, 4).setValue(newName); n++; }
+  });
+  return n;
+}
+
+// Gọi sau khi phân công: lỗi nhật ký không được làm hỏng việc phân công.
+function handoverApplySafe_(ev, by, note) {
+  try { return handoverApply_(ev, by, note); }
+  catch (err) { return { opened: 0, closed: 0, error: String(err && err.message || err) }; }
+}
+
+// Dùng đúng cách viết tên giáo viên đã có trong phân công của lớp (nếu có)
+function handoverCanon_(school, cls, name) {
+  var k = foldName_(name), nc = normalizeText(cls), found = "";
+  function scan(cell) { rawTeachers_(cell).forEach(function (n) { if (!found && foldName_(n) === k) found = n; }); }
+  appRosterRows_().forEach(function (r) { if (r.school === school && normalizeText(r.cls) === nc) scan(r.teacher); });
+  appExtraAssign_().forEach(function (e) { if (e.school === school && normalizeText(e.cls) === nc) scan(e.teacher); });
+  return found || String(name).replace(/\s+/g, " ").trim();
+}
+
+// Xem nhật ký. body.school / body.cls (tùy chọn) để lọc. Giáo viên (own != null) chỉ thấy các lượt của chính mình; quản lý thấy tất cả.
+function appHandoverGet_(body, own) {
+  var school = String(body.school || "").trim(), cls = String(body.cls || "").trim(), nc = normalizeText(cls);
+  var rows = handoverRows_().filter(function (r) {
+    if (school && r.school !== school) return false;
+    if (cls && normalizeText(r.cls) !== nc) return false;
+    if (own && foldName_(r.teacher) !== foldName_(body.ten)) return false; // giáo viên chỉ thấy nhật ký của chính mình
+    return true;
+  });
+  rows.sort(function (a, b) { return a.inT < b.inT ? 1 : (a.inT > b.inT ? -1 : 0); }); // mới nhất trước
+  return { status: "ok", now: handoverNow_(), entries: rows.map(function (r) {
+    return { id: r.id, school: r.school, cls: r.cls, teacher: r.teacher, inT: r.inT, outT: r.outT, note: r.note, by: r.by };
+  }) };
+}
+
+// CHỈ QUẢN LÝ ghi nhận (giáo viên chỉ được xem). body.op:
+//  "receive": nhận lớp (school, cls, teacher, time*, note)   * time trống = giờ hiện tại
+//  "return" : trả lớp   (id, time*, note)
+//  "edit"   : sửa lượt  (id, inTime, outTime, note)
+//  "delete" : xóa lượt  (id)
+//  "deleteMany": xóa nhiều lượt (ids = JSON mảng mã)
+//  "clear"  : xóa hết nhật ký (school, cls tùy chọn để giới hạn phạm vi)
+//  "sync"   : tạo lượt "đang nhận lớp" cho mọi giáo viên đã được phân công mà nhật ký chưa có (school, cls tùy chọn; time*)
+function appHandoverSave_(body, role, ten) {
+  if (role !== "manager") return { status: "error", message: "Chỉ quản lý được ghi nhận nhận lớp / trả lớp." };
+  var op = String(body.op || "").trim(), now = handoverNow_(), lim = handoverNow_(5 * 60000);
+  var note = String(body.note || "").trim().slice(0, 300);
+  var t = handoverTime_(body.time);
+  if (t === null) return { status: "error", message: "Thời gian không đúng định dạng." };
+  if (t && t > lim) return { status: "error", message: "Thời gian không được ở tương lai." };
+  var sh = getHandoverSheet_(true), by = String(ten || "").trim();
+
+  if (op === "receive") {
+    var school = String(body.school || "").trim(), cls = String(body.cls || "").trim();
+    if (!school || !cls) return { status: "error", message: "Chưa chọn trường / lớp." };
+    var teacher = String(body.teacher || "").trim();
+    if (!teacher) return { status: "error", message: "Chưa nhập tên giáo viên nhận lớp." };
+    if (badTeacherName_(teacher)) return { status: "error", message: "Tên giáo viên không được chứa dấu , ; / — mỗi lần chỉ nhập 1 người." };
+    teacher = handoverCanon_(school, cls, teacher);
+    var k = ckey_(school, cls), fk = foldName_(teacher), dup = null;
+    handoverRows_().forEach(function (r) { if (!r.outT && ckey_(r.school, r.cls) === k && foldName_(r.teacher) === fk) dup = r; });
+    if (dup) return { status: "error", message: "“" + teacher + "” đang nhận lớp này từ " + dup.inT + " và chưa trả — hãy bấm Trả lớp trước." };
+    var id = Utilities.getUuid().replace(/-/g, "").slice(0, 10), at = t || now, row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, HANDOVER_COLS).setNumberFormat("@");
+    sh.getRange(row, 1, 1, HANDOVER_COLS).setValues([[id, school, cls, teacher, at, "", note, by]]);
+    return { status: "ok", id: id, time: at };
+  }
+
+  if (op === "sync") {
+    var evS = newLogEvents_(), sS = String(body.school || "").trim(), cS = normalizeText(body.cls || "");
+    var addS = function (school, cls, cell) {
+      if (sS && school !== sS) return;
+      if (cS && normalizeText(cls) !== cS) return;
+      rawTeachers_(cell).forEach(function (n) { logIn_(evS, school, cls, n); });
+    };
+    appRosterRows_().forEach(function (r) { if (r.school && r.cls) addS(r.school, r.cls, r.teacher); });
+    appExtraAssign_().forEach(function (x) { addS(x.school, x.cls, x.teacher); });
+    var resS = handoverApply_(evS, by, note || "Đồng bộ từ phân công", t || "");
+    return { status: "ok", opened: resS.opened, time: t || now };
+  }
+  if (op === "deleteMany" || op === "clear") {
+    var all = handoverRows_(), pick = [];
+    if (op === "clear") {
+      var sc = String(body.school || "").trim(), cc = normalizeText(body.cls || "");
+      pick = all.filter(function (r) { return (!sc || r.school === sc) && (!cc || normalizeText(r.cls) === cc); });
+    } else {
+      var ids = {};
+      try { (JSON.parse(String(body.ids || "[]")) || []).forEach(function (x) { ids[String(x).trim()] = true; }); }
+      catch (e0) { return { status: "error", message: "Danh sách lượt cần xóa không hợp lệ." }; }
+      pick = all.filter(function (r) { return ids[r.id]; });
+    }
+    pick.sort(function (a, b) { return b.row - a.row; }); // xóa từ dưới lên để số dòng không lệch
+    pick.forEach(function (r) { sh.deleteRow(r.row); });
+    return { status: "ok", deleted: pick.length };
+  }
+
+  var e = handoverRows_().filter(function (r) { return r.id === String(body.id || "").trim(); })[0];
+  if (!e) return { status: "error", message: "Không tìm thấy dòng nhật ký (có thể đã bị xóa)." };
+  if (op === "return") {
+    if (e.outT) return { status: "error", message: "Lượt này đã trả lớp lúc " + e.outT + "." };
+    var outAt = t || now;
+    if (outAt < e.inT) return { status: "error", message: "Giờ trả lớp không được trước giờ nhận (" + e.inT + ")." };
+    sh.getRange(e.row, 6).setValue(outAt);
+    if (note) sh.getRange(e.row, 7).setValue(e.note ? e.note + " | " + note : note);
+    return { status: "ok", time: outAt };
+  }
+  if (op === "delete") { sh.deleteRow(e.row); return { status: "ok" }; }
+  if (op === "edit") {
+    var a = handoverTime_(body.inTime), b = handoverTime_(body.outTime);
+    if (a === null || b === null) return { status: "error", message: "Thời gian không đúng định dạng." };
+    if (!a) return { status: "error", message: "Giờ nhận lớp không được để trống." };
+    if (b && b < a) return { status: "error", message: "Giờ trả lớp không được trước giờ nhận." };
+    if (a > lim || (b && b > lim)) return { status: "error", message: "Thời gian không được ở tương lai." };
+    sh.getRange(e.row, 5, 1, 3).setValues([[a, b, String(body.note || "").trim().slice(0, 300)]]);
+    return { status: "ok" };
+  }
+  return { status: "error", message: "Thao tác nhật ký không hợp lệ: " + op };
+}
+
+// ---- ĐĂNG NHẬP & PHÂN QUYỀN (không cần mã bí mật, không cần máy chủ riêng) ----
+// Mọi request gửi kèm "ten" (tên đăng nhập). Apps Script tự xác định vai trò:
+//   manager = tên có trong sheet "Danh sách user" ở dòng mà cột Link chính là link Apps Script NÀY
+//   teacher = tên có trong cột "Giáo viên phụ trách" của _HOC_SINH, hoặc trong sheet _PHAN_CONG
+// Sai tên => không đọc/ghi được gì.
+var USERS_SHEET_ID = "1LFj0N0SXjWMfWGZbJFYgVyM89vaXuR3RZV9I97cVUwM"; // sheet "Danh sách user"
+var USERS_SHEET_GID = 0;                                              // tab chứa cột Tên + Link
+// Chỉ điền nếu ScriptApp.getService().getUrl() không khớp link trong sheet (ID giữa /s/ và /exec):
+var APP_SELF_DEPLOYMENT_ID = "";
+
+// CHẠY 1 LẦN trong trình soạn Apps Script (chọn hàm authorizeApp -> Run -> Review permissions -> Allow)
+// để cấp quyền đọc sheet "Danh sách user". Sau đó Deploy -> New version. Xem Execution log để biết kết quả.
+function authorizeApp() {
+  // Mở thẳng sheet Danh sách user: bước này làm Google hiện hộp xin quyền (Review permissions -> Allow).
+  var ss = SpreadsheetApp.openById(USERS_SHEET_ID);
+  Logger.log("Đã mở được sheet: " + ss.getName());
+  Logger.log("Phiên bản Code.gs: " + GS_VERSION);
+  // Trong trình soạn, ScriptApp.getService().getUrl() thường rỗng — không sao, app sẽ báo ID thật khi đăng nhập.
+  Logger.log("ID deploy (trong trình soạn): " + (selfDeploymentId_() || "(rỗng - bình thường)"));
+}
+
+// Bỏ dấu + thường + gộp khoảng trắng: "Nguyễn Văn A" == "nguyen van a"
+function foldName_(s) {
+  return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/đ/g, "d").replace(/Đ/g, "D").trim().toLowerCase().replace(/\s+/g, " ");
+}
+// Ô "Giáo viên phụ trách" có thể ghi nhiều người, cách nhau bởi , ; / hoặc xuống dòng
+function splitTeachers_(cell) {
+  return String(cell || "").split(/[,;\/\n]+/).map(foldName_).filter(Boolean);
+}
+function deploymentId_(url) {
+  var m = String(url || "").match(/\/s\/([^\/]+)\/exec/);
+  return m ? m[1] : "";
+}
+function selfDeploymentId_() {
+  if (APP_SELF_DEPLOYMENT_ID) return APP_SELF_DEPLOYMENT_ID;
+  try { return deploymentId_(ScriptApp.getService().getUrl()); } catch (e) { return ""; }
+}
+// Tên các user (đã bỏ dấu) sở hữu link Apps Script này
+function ownerNames_() {
+  var me = selfDeploymentId_();
+  if (!me) return [];
+  var cache = CacheService.getScriptCache(), key = "owners_" + me, hit = cache.get(key);
+  if (hit) { try { return JSON.parse(hit); } catch (e) {} }
+  var out = [];
+  var sh = SpreadsheetApp.openById(USERS_SHEET_ID).getSheets().filter(function (s) { return s.getSheetId() === USERS_SHEET_GID; })[0];
+  if (sh && sh.getLastRow() >= 2) {
+    var vals = sh.getDataRange().getDisplayValues();
+    var head = vals[0].map(foldName_), iTen = head.indexOf("ten"), iLink = head.indexOf("link");
+    if (iTen > -1 && iLink > -1) {
+      vals.slice(1).forEach(function (r) {
+        if (deploymentId_(String(r[iLink]).trim()) === me && String(r[iTen]).trim()) out.push(foldName_(r[iTen]));
+      });
+    }
+  }
+  cache.put(key, JSON.stringify(out), 60);
+  return out;
+}
+// ---- v1.0.10: SỐ PHIÊN BẢN DỮ LIỆU (giúp giao diện biết khi nào cần tải lại, và làm mới bộ nhớ phân quyền) ----
+// Mỗi thao tác ghi của app (học sinh, phân công, giáo viên) tăng số này lên 1. Ghi tay trực tiếp vào sheet thì không tăng,
+// nhưng giao diện vẫn tự tải đầy đủ định kỳ nên chỉ chậm hơn một chút.
+var DATAVER_CACHE_ = null;
+function dataVer_() {
+  if (DATAVER_CACHE_ !== null) return DATAVER_CACHE_;
+  var v = "0";
+  try { v = PropertiesService.getScriptProperties().getProperty("DATA_VER") || "0"; } catch (e) {}
+  DATAVER_CACHE_ = v;
+  return v;
+}
+function bumpDataVer_() {
+  var v = String((parseInt(dataVer_(), 10) || 0) + 1);
+  try { PropertiesService.getScriptProperties().setProperty("DATA_VER", v); } catch (e) {}
+  DATAVER_CACHE_ = v;
+  return v;
+}
+
+// Nhớ kết quả phân quyền 60 giây (khóa gồm số phiên bản dữ liệu nên đổi phân công là có hiệu lực ngay).
+function authCacheGet_(key) {
+  try { var h = CacheService.getScriptCache().get(key + ":" + dataVer_()); return h === null ? null : JSON.parse(h); } catch (e) { return null; }
+}
+function authCachePut_(key, val) {
+  try { CacheService.getScriptCache().put(key + ":" + dataVer_(), JSON.stringify(val), 60); } catch (e) {}
+}
+
+// Trả về "manager" | "teacher" | ""
+function appRoleOf_(ten) {
+  var t = foldName_(ten);
+  if (!t) return "";
+  if (ownerNames_().indexOf(t) > -1) return "manager";
+  var hit = authCacheGet_("role:" + t);
+  if (hit === "teacher") return "teacher";
+  var isT = appRosterRows_().some(function (r) { return splitTeachers_(r.teacher).indexOf(t) > -1; }) ||
+    appExtraAssign_().some(function (e) { return splitTeachers_(e.teacher).indexOf(t) > -1; }) || subActive_(t).length > 0;
+  if (isT) authCachePut_("role:" + t, "teacher"); // chỉ nhớ kết quả "có quyền"; chưa có quyền thì luôn kiểm tra lại
+  return isT ? "teacher" : "";
+}
+// Các lớp mà giáo viên này phụ trách: { "trường|lớp": true }
+function teacherClassSet_(teacher) {
+  var t = foldName_(teacher), set = {};
+  if (!t) return set;
+  var hit = authCacheGet_("cls:" + t);
+  if (hit && typeof hit === "object") return hit;
+  appRosterRows_().forEach(function (r) {
+    if (r.school && r.cls && splitTeachers_(r.teacher).indexOf(t) > -1) set[r.school + "|" + normalizeText(r.cls)] = true;
+  });
+  appExtraAssign_().forEach(function (e) {
+    if (splitTeachers_(e.teacher).indexOf(t) > -1) set[e.school + "|" + normalizeText(e.cls)] = true;
+  });
+  subActive_(t).forEach(function (s) { set[s.school + "|" + normalizeText(s.cls)] = true; });
+  authCachePut_("cls:" + t, set);
+  return set;
+}
+
+// Giáo viên chỉ được: xem + điểm danh, và chỉ với lớp mình phụ trách.
+var TEACHER_ACTIONS_ = { appSchools: 1, appClasses: 1, appSchoolData: 1, appClassData: 1, appStudentData: 1, appAttendGet: 1, appAttendSave: 1, appGridGet: 1, appGridSave: 1, appHandoverGet: 1, appPing: 1, appSubGet: 1 };
+
+function handleAppAction_(e) {
+  var p = e && e.parameter ? e.parameter : {};
+  var action = p.action;
+  var lock = null;
+  try {
+    if (action === "appWhoAmI") {
+      var diag = { status: "ok", version: GS_VERSION, self: selfDeploymentId_(), role: "" };
+      try { diag.role = appRoleOf_(p.ten); diag.owners = ownerNames_().length; }
+      catch (err0) { diag.error = String(err0 && err0.message || err0); }
+      return jsonOut(diag);
+    }
+    var role = appRoleOf_(p.ten);
+    if (!role) return jsonOut({ status: "error", message: "Tên đăng nhập không có quyền với dữ liệu này." });
+
+    var own = null;
+    if (role === "teacher") {
+      if (!TEACHER_ACTIONS_[action]) return jsonOut({ status: "error", message: "Giáo viên không có quyền thực hiện thao tác này." });
+      own = teacherClassSet_(p.ten);
+      var needCls = (action === "appClassData" || action === "appPing" || action === "appAttendGet" || action === "appAttendSave" || action === "appGridGet" || action === "appGridSave" || action === "appSubGet");
+      if (needCls && !own[String(p.school || "").trim() + "|" + normalizeText(p.cls)]) {
+        return jsonOut({ status: "error", message: "Bạn không phụ trách lớp này." });
+      }
+      if (action === "appStudentData") {
+        var st = appRosterRows_().filter(function (r) { return r.school === String(p.school || "").trim() && r.id === String(p.id || "").trim(); })[0];
+        var stSchool = String(p.school || "").trim(), stCls = st ? st.cls : "";
+        if (!st) { // học sinh chưa có trong _HOC_SINH: lấy lớp từ sheet kết quả
+          var fr = appResultRows_(stSchool).filter(function (x) { return String(x[0]).trim() === String(p.id || "").trim(); })[0];
+          if (fr) stCls = String(fr[3]).trim();
+        }
+        if (!stCls || !own[stSchool + "|" + normalizeText(stCls)]) return jsonOut({ status: "error", message: "Bạn không phụ trách học sinh này." });
+      }
+    }
+
+    if (action === "appSchools") {
+      var sc = appSchools_();
+      if (own) sc = sc.filter(function (s) { return Object.keys(own).some(function (k) { return k.indexOf(s + "|") === 0; }); });
+      return jsonOut({ status: "ok", schools: sc });
+    }
+    if (action === "appClasses") {
+      var cl = appClasses_(p.school || "");
+      if (own) cl = cl.filter(function (c) { return own[String(p.school || "").trim() + "|" + normalizeText(c)]; });
+      return jsonOut({ status: "ok", classes: cl });
+    }
+    if (action === "appPing") return jsonOut(appPing_(p.school || "", p.cls || "")); // rất nhẹ: chỉ để biết có dữ liệu mới không
+    if (action === "appClassData") return jsonOut({ status: "ok", data: appClassData_(p.school || "", p.cls || "") });
+    if (action === "appGridGet") return jsonOut({ status: "ok", grid: appGridGet_(String(p.school || "").trim(), String(p.cls || "").trim()) });
+    if (action === "appSubGet") return jsonOut(appSubGet_(p.school || "", p.cls || ""));
+    if (action === "appAttendGet") {
+      var at = appAttendGet_(p.school || "", p.cls || "", p.date || "");
+      return jsonOut({ status: "ok", records: at.records, stats: at.stats, sessions: at.sessions });
+    }
+    if (action === "appHandoverGet") return jsonOut(appHandoverGet_(p, own));
+    if (action === "appAssignGet") return jsonOut(appAssignGet_()); // chỉ quản lý (giáo viên bị chặn ở trên)
+    if (action === "appSchoolData") {
+      var sd = appSchoolData_(p.school || "");
+      if (own) {
+        var keep = sd.classes.filter(function (c) { return own[String(p.school || "").trim() + "|" + normalizeText(c)]; });
+        var bc = {};
+        keep.forEach(function (c) { bc[c] = sd.byClass[c]; });
+        sd = { classes: keep, byClass: bc };
+      }
+      return jsonOut({ status: "ok", classes: sd.classes, byClass: sd.byClass });
+    }
+    if (action === "appStudentData") return jsonOut({ status: "ok", data: appStudentData_(p.school || "", p.id || "") });
+
+    // Ghi dữ liệu (có khóa chống ghi chồng)
+    lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    if (action === "appAttendSave") return jsonOut(appAttendSave_(p));
+    if (action === "appGridSave") return jsonOut(appGridSave_(p, role));
+    if (action === "appHandoverSave") return jsonOut(appHandoverSave_(p, role, p.ten));
+    // Chỉ vai trò "manager" mới tới được đây:
+    var wr = null;
+    if (action === "appStudentSave") wr = appSaveStudent_(p);
+    else if (action === "appStudentDelete") wr = appDeleteStudent_(p);
+    else if (action === "appTeacherSave") wr = appSaveTeacher_(p);
+    else if (action === "appAssignSave") wr = appAssignSave_(p);
+    else if (action === "appAssignChange") wr = appAssignChange_(p);
+    else if (action === "appSubSave") wr = appSubSave_(p);
+    if (wr) { if (wr.status === "ok") wr.ver = bumpDataVer_(); return jsonOut(wr); } // ghi xong -> tăng số phiên bản dữ liệu
+    // Lưu ý: KHÔNG có action nào sửa điểm — điểm chỉ do luồng nhận bài ghi vào.
+    return jsonOut({ status: "error", message: "Action không hợp lệ: " + action });
+  } catch (err) {
+    return jsonOut({ status: "error", message: String(err && err.message || err) });
+  } finally {
+    if (lock) { try { lock.releaseLock(); } catch (e2) {} }
+  }
+}
+
+// ---- GIÁO VIÊN DẠY THAY (theo khoảng ngày) ----
+// _DAY_THAY: A=Mã, B=Trường, C=Lớp, D=Giáo viên, E=Từ ngày, F=Đến ngày (yyyy-mm-dd), G=Ghi chú, H=Người ghi
+// Trong khoảng ngày này (giờ Việt Nam) giáo viên dạy thay có quyền như giáo viên của lớp; hết hạn tự mất quyền.
+var SUB_SHEET = "_DAY_THAY";
+
+function subRows_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SUB_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().map(function (r, i) {
+    return { row: i + 2, id: r[0], school: String(r[1]).trim(), cls: String(r[2]).trim(), teacher: String(r[3]).trim(), from: r[4], to: r[5], note: r[6] };
+  }).filter(function (r) { return r.id; });
+}
+function subActive_(teacherKey) {
+  var today = Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "yyyy-MM-dd");
+  return subRows_().filter(function (r) { return foldName_(r.teacher) === teacherKey && r.from <= today && today <= r.to; });
+}
+function appSubGet_(school, cls) {
+  var k = ckey_(school, cls);
+  return { status: "ok", entries: subRows_().filter(function (r) { return (!school && !cls) || ckey_(r.school, r.cls) === k; })
+    .sort(function (a, b) { return a.from < b.from ? 1 : -1; }) };
+}
+
+// ---- Ghi dạy thay vào Nhật ký nhận lớp (v1.0.15) ----
+// Ngày nhận lớp = lúc quản lý bấm lưu; ngày trả lớp = hết ngày cuối của khoảng dạy thay (hoặc lúc xóa lịch sớm).
+function subLogNote_(from, to) { var d = function (x) { return String(x).split("-").reverse().join("/"); }; return "Dạy thay " + d(from) + " → " + d(to); }
+function subLogOpen_(school, cls, t, from, to, by) {
+  try {
+    var sh = getHandoverSheet_(true), now = handoverNow_(), end = to + " 23:59";
+    if (end < now) end = now;
+    var row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, HANDOVER_COLS).setNumberFormat("@");
+    sh.getRange(row, 1, 1, HANDOVER_COLS).setValues([[Utilities.getUuid().replace(/-/g, "").slice(0, 10), school, cls, handoverCanon_(school, cls, t), now, end, subLogNote_(from, to), by || ""]]);
+  } catch (err) { /* lỗi nhật ký không được làm hỏng việc cấp quyền */ }
+}
+function subLogClose_(hit) {
+  try {
+    var sh = getHandoverSheet_(false); if (!sh) return;
+    var now = handoverNow_(), note = subLogNote_(hit.from, hit.to), k = ckey_(hit.school, hit.cls), fk = foldName_(hit.teacher);
+    handoverRows_().forEach(function (r) {
+      if (ckey_(r.school, r.cls) === k && foldName_(r.teacher) === fk && r.note === note && r.outT > now) sh.getRange(r.row, 6).setValue(r.inT > now ? r.inT : now);
+    });
+  } catch (err) {}
+}
+
+// Chỉ quản lý. op = "add" (teacher, from, to, note) | "delete" (id) | "addMany" (teacher, from, to, sel = JSON [{school, cls}])
+function appSubSave_(p) {
+  if (p.op === "addMany") {
+    var list;
+    try { list = JSON.parse(p.sel || "[]"); } catch (e) { return { status: "error", message: "Danh sách lớp không hợp lệ." }; }
+    var added = 0, skipped = 0, reason = "";
+    list.forEach(function (x) {
+      var r = appSubSave_({ op: "add", school: x.school, cls: x.cls, teacher: p.teacher, from: p.from, to: p.to, note: p.note, ten: p.ten });
+      if (r.status === "ok") added++; else { skipped++; reason = r.message; }
+    });
+    if (!added) return { status: "error", message: reason || "Chưa chọn lớp." };
+    return { status: "ok", added: added, skipped: skipped, reason: reason };
+  }
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (p.op === "delete") {
+    var hit = subRows_().filter(function (r) { return r.id === p.id; })[0];
+    if (!hit) return { status: "error", message: "Không tìm thấy lịch dạy thay." };
+    ss.getSheetByName(SUB_SHEET).deleteRow(hit.row);
+    subLogClose_(hit);
+    return { status: "ok" };
+  }
+  var school = String(p.school || "").trim(), cls = String(p.cls || "").trim(), t = String(p.teacher || "").trim();
+  var from = String(p.from || ""), to = String(p.to || ""), re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!school || !cls || !t || badTeacherName_(t)) return { status: "error", message: "Nhập lớp và tên 1 giáo viên." };
+  if (!re.test(from) || !re.test(to) || to < from) return { status: "error", message: "Khoảng ngày không hợp lệ." };
+  var dup = subRows_().some(function (r) { return ckey_(r.school, r.cls) === ckey_(school, cls) && foldName_(r.teacher) === foldName_(t) && r.from <= to && from <= r.to; });
+  if (dup) return { status: "error", message: "Giáo viên này đã có lịch dạy thay trùng ngày ở lớp này." };
+  var sh = ss.getSheetByName(SUB_SHEET);
+  if (!sh) { sh = ss.insertSheet(SUB_SHEET); sh.appendRow(["Mã", "Trường", "Lớp", "Giáo viên", "Từ ngày", "Đến ngày", "Ghi chú", "Người ghi"]); sh.setFrozenRows(1); }
+  var row = sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 8).setNumberFormat("@").setValues([[Utilities.getUuid().slice(0, 8), school, cls, t, from, to, String(p.note || "").trim().slice(0, 300), String(p.ten || "")]]);
+  subLogOpen_(school, cls, t, from, to, String(p.ten || ""));
+  return { status: "ok" };
+}

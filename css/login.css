@@ -1,0 +1,6 @@
+/* Màn hình đăng nhập */
+  .login-bg{position:fixed;inset:0;background:linear-gradient(135deg,var(--blue),var(--blue-dark));display:flex;align-items:center;justify-content:center;padding:16px;z-index:100}
+  .login-box{background:#fff;border-radius:14px;padding:22px;max-width:420px;width:100%}
+  .login-box h2{margin:0 0 8px}
+  .login-box input{width:100%}
+  #selWs{max-width:100%}

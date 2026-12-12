@@ -1,0 +1,27 @@
+/* Bảng kết quả, cột cố định, bộ lọc */
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border:1px solid var(--border);padding:6px 8px;text-align:center;white-space:nowrap}
+  th{background:#eef2fb;font-weight:700}
+  td.name{text-align:left;white-space:nowrap;cursor:pointer;color:var(--blue-dark);font-weight:600}
+  thead tr:nth-child(2) th{white-space:normal;min-width:64px;font-size:12px;line-height:1.25}
+  th.topic-head{white-space:normal;min-width:200px;max-width:520px}
+  .sc1,.sc2{position:sticky;background:#fff;z-index:2}
+  thead .sc1,thead .sc2{background:#eef2fb;z-index:3}
+  .sc2{box-shadow:2px 0 0 var(--border)}
+  .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:12px;padding-bottom:12px;border-bottom:1px dashed var(--border)}
+  .filters select{min-width:150px;max-width:100%}
+  #selChuDe{min-width:260px}
+  td.name:hover{text-decoration:underline}
+  .scroll{overflow-x:auto}
+  .topic-head{background:#dbe6fb}
+
+/* Tương phản cao hơn cho bảng điểm */
+  th{background:#d6e1f7;color:#10214a;border-color:#a9b8d4}
+  td{border-color:#c3cee3;color:#111827}
+  thead tr:nth-child(2) th{background:#c3d4f4;color:#10214a}
+  thead .sc1,thead .sc2{background:#d6e1f7}
+  th.topic-head,.topic-head{background:#2b4a9a;color:#fff;border-color:#2b4a9a}
+  tbody tr:nth-child(even) td{background:#f1f5fc}
+  tbody tr:hover td{background:#e3ecfc}
+  td.name{color:#1a3fae}
+  td.muted{color:#7b8599}
