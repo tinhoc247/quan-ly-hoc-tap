@@ -1,9 +1,9 @@
 /* Bảng kết quả, cột cố định, bộ lọc */
-  table{border-collapse:collapse;width:100%;font-size:13px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
   th,td{border:1px solid var(--border);padding:6px 8px;text-align:center;white-space:nowrap}
   th{background:#eef2fb;font-weight:700}
   td.name{text-align:left;white-space:nowrap;cursor:pointer;color:var(--blue-dark);font-weight:600}
-  thead tr:nth-child(2) th{white-space:normal;min-width:64px;font-size:12px;line-height:1.25}
+  thead tr:nth-child(2) th{white-space:normal;min-width:64px;font-size:13px;line-height:1.25}
   th.topic-head{white-space:normal;min-width:200px;max-width:520px}
   .sc1,.sc2{position:sticky;background:#fff;z-index:2}
   thead .sc1,thead .sc2{background:#eef2fb;z-index:3}
@@ -25,3 +25,18 @@
   tbody tr:hover td{background:#e3ecfc}
   td.name{color:#1a3fae}
   td.muted{color:#7b8599}
+
+/* Điểm mới nhất (điểm cuối cùng) nổi bật */
+  tbody tr td.last-score{background:#e0e7ff;color:#1e1b4b;font-weight:800;font-size:1.12em;border-left:2px solid #4338ca;border-right:2px solid #4338ca}
+  tbody tr:hover td.last-score{background:#c7d2fe}
+  thead tr:nth-child(2) th.last-h{background:#4338ca;color:#fff;border-color:#4338ca}
+
+/* Điểm cao nhất nổi bật (màu xanh lục, khác với Điểm mới nhất màu chàm) */
+  tbody tr td.best-score{background:#d1fae5;color:#064e3b;font-weight:800;font-size:1.12em;border-left:2px solid #059669;border-right:2px solid #059669}
+  tbody tr:hover td.best-score{background:#a7f3d0}
+  thead tr:nth-child(2) th.best-h{background:#059669;color:#fff;border-color:#059669}
+
+/* Hộp chi tiết học sinh: chọn chủ đề */
+  .stu-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 12px}
+  .stu-filter label{margin:0}
+  .stu-filter select{min-width:260px;max-width:100%}

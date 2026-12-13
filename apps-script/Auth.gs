@@ -62,14 +62,21 @@ function ownerNames_() {
 var DATAVER_CACHE_ = null;
 function dataVer_() {
   if (DATAVER_CACHE_ !== null) return DATAVER_CACHE_;
-  var v = "0";
-  try { v = PropertiesService.getScriptProperties().getProperty("DATA_VER") || "0"; } catch (e) {}
+  var v = null, cache = null;
+  try { cache = CacheService.getScriptCache(); v = cache.get("DATA_VER"); } catch (e) {}
+  if (v === null) { // chưa có trong bộ nhớ đệm mới đọc Properties (hạn mức đọc/ghi theo ngày)
+    try {
+      v = PropertiesService.getScriptProperties().getProperty("DATA_VER") || "0";
+      if (cache) cache.put("DATA_VER", v, 600);
+    } catch (e2) { v = "0"; }
+  }
   DATAVER_CACHE_ = v;
   return v;
 }
 function bumpDataVer_() {
   var v = String((parseInt(dataVer_(), 10) || 0) + 1);
   try { PropertiesService.getScriptProperties().setProperty("DATA_VER", v); } catch (e) {}
+  try { CacheService.getScriptCache().put("DATA_VER", v, 600); } catch (e2) {}
   DATAVER_CACHE_ = v;
   return v;
 }

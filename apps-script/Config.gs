@@ -2,6 +2,15 @@
 // PHIÊN BẢN CODE.GS — tăng số mỗi lần sửa, rồi ghi vào lịch sử bên dưới
 //  v1.0.0 (2026-12-12): Thêm app "Kết quả học sinh": đăng nhập bằng tên (đối chiếu sheet Danh sách user),
 //                       vai trò quản lý / giáo viên, điểm danh, bỏ mã quản trị phía trình duyệt.
+//  v1.0.24 (2026-12-13): Mã phiên gửi bằng tham số "sess" (không dùng "sid" trùng tên với mã nộp bài); vẫn nhận "sid" cho bản giao diện cũ.
+//  v1.0.23 (2026-12-13): Chống dùng 1 tài khoản ở 2 nơi cùng lúc: appSessionStart / appSessionCheck; đăng nhập mới đăng xuất phiên cũ.
+//  v1.0.22 (2026-12-13): Tải nhanh trang Tài liệu: appDocsNotesGet trả cả tài liệu và ghi chú trong 1 lần gọi.
+//  v1.0.21 (2026-12-13): Thêm “Ghi chú / Thông báo” trên trang Tài liệu: quản lý soạn văn bản có định dạng, chọn giáo viên nhận (sheet _GHI_CHU): appNotesGet, appNotesSave.
+//  v1.0.20 (2026-12-13): Tài liệu: chọn giáo viên được xem từng tài liệu (cột F “Người xem” của _TAI_LIEU; để trống = mọi giáo viên); appDocsGet lọc theo giáo viên, appDocsSave thêm op "viewers".
+//  v1.0.19 (2026-12-13): Điểm danh: sửa trực tiếp ngày sinh học sinh (quản lý + giáo viên phụ trách lớp): appDobSave.
+//  v1.0.18 (2026-12-13): Thêm mục “Tài liệu”: quản lý thêm / sửa / xóa link (sheet _TAI_LIEU), giáo viên mở xem: appDocsGet, appDocsSave.
+//  v1.0.17 (2026-12-13): Bảng điểm hiện cả bài đang chờ trong _INBOX (nhãn “Đang ghi”).
+//  v1.0.16 (2026-12-12): Nhớ DATA_VER trong CacheService để giảm lượt đọc Properties; giao diện ping 5 giây, tải đầy đủ cách nhau ít nhất 10 giây.
 //  v1.0.15 (2026-12-12): Cấp / xóa dạy thay tự ghi vào Nhật ký nhận lớp.
 //  v1.0.14 (2026-12-12): Nhật ký nhận lớp: giáo viên chỉ xem lượt của chính mình, quản lý xem tất cả (appHandoverGet).
 //  v1.0.13 (2026-12-12): Giáo viên chỉ chọn / điểm danh đúng ngày mình dạy; appSubGet không lọc lớp trả về mọi lịch dạy thay (quản lý).
@@ -18,5 +27,5 @@
 //  v1.0.2 (2026-12-12): Thêm hàm authorizeApp() để cấp quyền đọc sheet Danh sách user (sửa lỗi "You do not have permission to call SpreadsheetApp.openById").
 //  v1.0.1 (2026-12-12): appWhoAmI trả thêm thông tin chẩn đoán (version, ID deploy, lỗi quyền đọc sheet) để app báo rõ nguyên nhân đăng nhập thất bại.
 // ======================================================
-var GS_VERSION = "1.0.15";
+var GS_VERSION = "1.0.24";
 

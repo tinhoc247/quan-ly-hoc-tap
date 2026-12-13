@@ -48,6 +48,9 @@ function fixSticky(table){
   Array.prototype.forEach.call(table.querySelectorAll(".sc2"), function(c){ c.style.left = w + "px"; });
 }
 
+// Chỉ hiện điểm: bỏ phần "/1000" (vd "726/1000" -> "726")
+function scoreOnly(v){ return String(v == null ? "" : v).replace(/\s*\/\s*1000\s*$/, ""); }
+
 function foldLite(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d"); }
 
 // Bảng kết quả chia trang: "Tự động" = số dòng vừa khít chiều cao màn hình, không phải cuộn xuống
@@ -61,6 +64,11 @@ function renderMainTable(pass){
   var from = (state.page - 1) * size, part = list.slice(from, from + size), tbl = qs("resultTable");
   tbl.innerHTML = renderResultTable({ topics:d.topics, results:d.results, students:part });
   fixSticky(tbl);
+  // Số dòng cố định (10, 15, 20, 30): chia đều chiều cao khung cho từng dòng để bảng tràn kín, không còn khoảng trống bên dưới
+  if (state.ps !== "auto" && state.ps !== "all") {
+    var wrap = qs("tableWrap"), avail = wrap.clientHeight - tbl.tHead.offsetHeight - 2;
+    tbl.style.setProperty("--rh", Math.max(30, Math.min(72, Math.floor(avail / size))) + "px");
+  } else tbl.style.removeProperty("--rh");
   if (state.ps === "auto" && !pass && tbl.tBodies[0].rows.length) {
     var rh = tbl.tBodies[0].rows[0].offsetHeight || 34;
     var cap = Math.max(5, Math.floor((qs("tableWrap").clientHeight - tbl.tHead.offsetHeight - 18) / rh));
@@ -85,7 +93,7 @@ function renderResultTable(data, onlyStudentId, noFilter){
   if (!topics.length) html += "<th rowspan='2'>Kết quả</th>";
   html += "</tr><tr>";
   topics.forEach(function(){
-    html += "<th>Điểm cao nhất</th><th>Điểm mới nhất</th><th>Thời gian làm cuối</th><th>Số lần làm</th><th>Xếp loại</th><th>Kết quả</th>";
+    html += "<th class='last-h'>Điểm mới nhất</th><th class='best-h'>Điểm cao nhất</th><th>Xếp loại</th><th>Kết quả</th><th>Số lần làm</th><th>Thời gian làm cuối</th>";
   });
   html += "</tr></thead><tbody>";
   if (!students.length){
@@ -101,12 +109,12 @@ function renderResultTable(data, onlyStudentId, noFilter){
       var v = r[t];
       if (!v) { html += "<td class='muted'>—</td><td class='muted'>—</td><td class='muted'>—</td><td class='muted'>—</td><td class='muted'>—</td><td class='muted'>—</td>"; return; }
       var style = scoreCellClass(v.xepLoai, v.ketQua);
-      html += "<td>" + escapeHtml(v.diemCaoNhat) + "</td>";
-      html += "<td>" + escapeHtml(v.diemMoiNhat) + "</td>";
-      html += "<td>" + escapeHtml(v.thoiGianCuoi) + "</td>";
-      html += "<td>" + escapeHtml(String(v.soLanLam)) + "</td>";
+      html += "<td class='last-score'>" + escapeHtml(scoreOnly(v.diemMoiNhat)) + (v.dangGhi ? "<br><small style='color:#b45309;font-weight:700'>Đang ghi</small>" : "") + "</td>";
+      html += "<td class='best-score'>" + escapeHtml(scoreOnly(v.diemCaoNhat)) + "</td>";
       html += "<td style='" + style + "'>" + escapeHtml(v.xepLoai||"") + "</td>";
       html += "<td style='" + style + "'>" + escapeHtml(v.ketQua||"") + "</td>";
+      html += "<td>" + escapeHtml(String(v.soLanLam || "—")) + "</td>";
+      html += "<td>" + escapeHtml(v.thoiGianCuoi) + "</td>";
     });
     html += "</tr>";
   });
@@ -119,30 +127,15 @@ function applyClassData(d){
   state.sig = sig; state.data = d;
   qs("emptyCard").style.display = "none";
   qs("resultCard").style.display = "flex";
-  qs("teacherCard").style.display = "block";
   qs("updatedAt").textContent = "Cập nhật lúc " + new Date().toLocaleTimeString("vi-VN");
-  if (document.activeElement !== qs("inpTeacher")) qs("inpTeacher").value = d.teacher || "";
   if (same) return; // dữ liệu không đổi -> không vẽ lại bảng
   if (document.activeElement !== qs("selChuDe") && document.activeElement !== qs("selLoai")) refreshTopicFilter(d.topics);
   renderMainTable();
 }
 
-function loadClassData(silent){
-  var school = state.school, cls = state.cls;
-  if (!school || !cls) return;
-  state.busy = true; state.lastFull = Date.now();
-  apiGet({ action:"appClassData", school:school, cls:cls }).then(function(res){
-    if (state.school !== school || state.cls !== cls) return;
-    if (res.status !== "ok") { if (!silent) alert("Lỗi tải dữ liệu lớp: " + res.message); return; }
-    if (SD[school]) SD[school].byClass[cls] = res.data;
-    applyClassData(res.data);
-  }).catch(function(err){ if (!silent) alert("Không gọi được API: " + err); })
-    .then(function(){ state.busy = false; });
-}
-
 function openStudentModal(id){
   apiGet({ action:"appStudentData", school: state.school, id: id }).then(function(res){
-    if (res.status !== "ok" || !res.data) { alert("Không tìm thấy học sinh."); return; }
+    if (res.status !== "ok" || !res.data) { uiAlert("Không tìm thấy học sinh."); return; }
     var d = res.data;
     qs("modalTitle").textContent = d.student.name + " (" + d.student.id + ")";
     var fakeData = {
@@ -150,8 +143,19 @@ function openStudentModal(id){
       students: [{ id: d.student.id, name: d.student.name, dob: d.student.dob }],
       results: (function(){ var o={}; o[d.student.id]=d.results; return o; })()
     };
-    qs("modalBody").innerHTML = "<div class='scroll'><table>" + renderResultTable(fakeData, null, true) + "</table></div>" +
+    // Danh sách chọn chủ đề: xem tất cả hoặc từng chủ đề riêng của học sinh
+    var opts = "<option value=''>Tất cả chủ đề (" + fakeData.topics.length + ")</option>";
+    fakeData.topics.forEach(function(t, i){ opts += "<option value='" + i + "'>" + escapeHtml(t) + "</option>"; });
+    qs("modalBody").innerHTML = "<div class='stu-filter'><label for='stuTopic'>Chủ đề</label><select id='stuTopic'>" + opts + "</select></div>" +
+      "<div class='scroll' id='stuTableWrap'></div>" +
       "<p class='hint' style='margin-top:10px'>Lớp: " + escapeHtml(d.student.cls) + " · Giáo viên phụ trách: " + escapeHtml(d.student.teacher || "(chưa có)") + "</p>";
+    function drawStu(){
+      var v = qs("stuTopic").value;
+      var shown = { topics: v === "" ? fakeData.topics : [fakeData.topics[+v]], students: fakeData.students, results: fakeData.results };
+      qs("stuTableWrap").innerHTML = "<table>" + renderResultTable(shown, null, true) + "</table>";
+    }
+    qs("stuTopic").addEventListener("change", drawStu);
+    drawStu();
     qs("modalBg").style.display = "flex";
   });
 }
@@ -176,7 +180,7 @@ qs("inpSearch").addEventListener("input", function(){ state.q = this.value; stat
 qs("selPageSize").addEventListener("change", function(){ state.ps = this.value; state.page = 1; renderMainTable(); });
 var rzT; window.addEventListener("resize", function(){
   clearTimeout(rzT);
-  rzT = setTimeout(function(){ if (state.ps === "auto") renderMainTable(); else fixSticky(qs("resultTable")); }, 150);
+  rzT = setTimeout(function(){ renderMainTable(); }, 150);
 });
 
 

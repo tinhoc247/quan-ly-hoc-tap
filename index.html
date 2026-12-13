@@ -3,242 +3,20 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Hệ thống quản lý học tập</title>
+<title>Đăng nhập — Hệ thống quản lý học tập</title>
 <link rel="stylesheet" href="css/base.css" />
-<link rel="stylesheet" href="css/table.css" />
 <link rel="stylesheet" href="css/components.css" />
 <link rel="stylesheet" href="css/login.css" />
-<link rel="stylesheet" href="css/layout.css" />
-<link rel="stylesheet" href="css/assign.css" />
-<link rel="stylesheet" href="css/attendance.css" />
-<link rel="stylesheet" href="css/handover.css" />
-<link rel="stylesheet" href="css/chatbot.css" />
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <h1>📊 Hệ thống quản lý học tập</h1>
-    <span class="ver" id="verTag" title="Phiên bản Code.gs (Apps Script)"></span>
-  </div>
-  <div class="who" id="connectedBar" style="display:none">
-    <span class="hello">Xin chào! <b id="connectedAs"></b> <span class="role-tag" id="roleTag"></span></span>
-    <button type="button" class="logout" id="btnLogout">🚪 Đăng xuất</button>
-    <select id="selWs" style="display:none"></select>
-  </div>
-</header>
-
-<nav class="navbar" id="navBar" style="display:none">
-  <button type="button" class="nav-btn" id="btnAssign" style="display:none">🧑‍🏫 Phân công giáo viên</button>
-  <button type="button" class="nav-btn" id="btnManage" disabled>👩‍🎓 Quản lý học sinh</button>
-  <button type="button" class="nav-btn" id="btnAttend">📋 Điểm danh</button>
-  <button type="button" class="nav-btn" id="btnHandover">📒 Nhật ký nhận lớp</button>
-  <button type="button" class="nav-btn active" id="btnScores">📊 Xem điểm</button>
-  <div class="res-head nav-live" id="liveBox" style="display:none"><span class="badge-live" id="liveBadge"><span class="dot"></span> Đang tự động cập nhật</span><span class="hint" id="updatedAt"></span></div>
-</nav>
-
-<section class="panel score-bar" id="scoreBar" style="display:none">
-  <div class="panel-grid">
-    <div>
-      <label for="selSchool">Trường</label>
-      <select id="selSchool"><option value="">— Chọn trường —</option></select>
-    </div>
-    <div>
-      <label for="selClass">Lớp</label>
-      <select id="selClass" disabled><option value="">— Chọn lớp —</option></select>
-    </div>
-    <div class="teacher-box" id="teacherCard" style="display:none">
-      <label for="inpTeacher">Giáo viên phụ trách lớp</label>
-      <div class="teacher-row">
-        <input id="inpTeacher" placeholder="Chưa có giáo viên phụ trách" />
-        <button class="secondary" id="btnSaveTeacher">Lưu</button>
-      </div>
-    </div>
-      <div>
-        <label for="selLoai">Loại bài</label>
-        <select id="selLoai">
-          <option value="">Tất cả</option>
-          <option value="Ôn tập">Ôn tập</option>
-          <option value="Kiểm tra">Kiểm tra</option>
-        </select>
-      </div>
-      <div>
-        <label for="selChuDe">Chủ đề</label>
-        <select id="selChuDe"><option value="">Tất cả chủ đề</option></select>
-      </div>
-      <button class="secondary" id="btnResetFilter">Bỏ lọc</button>
-      <span class="hint" id="filterInfo"></span>
-    <div>
-      <label for="inpSearch">Tìm học sinh</label>
-      <input id="inpSearch" placeholder="Tên hoặc mã số" />
-    </div>
-    <div>
-      <label for="selPageSize">Số dòng / trang</label>
-      <select id="selPageSize"><option value="auto">Tự động (vừa màn hình)</option><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="30">30</option><option value="all">Tất cả</option></select>
-    </div>
-  </div>
-</section>
-
-<main>
-<section class="content">
-  <div class="card" id="resultCard" style="display:none">
-    <div class="scroll tablewrap" id="tableWrap"><table id="resultTable"></table></div>
-    <div class="pager" id="pager"></div>
-  </div>
-
-  <div class="card" id="emptyCard" style="display:none"><div class="empty">Chọn một trường rồi một lớp để xem kết quả.</div></div>
-</section>
-</main>
-
-<div class="login-bg" id="loginBg" style="display:none">
+<div class="login-bg" id="loginBg">
   <form class="login-box" id="loginForm" autocomplete="off">
     <h2>Hệ thống quản lý học tập</h2>
     <input id="loginName" placeholder="Nhập họ và tên..." autofocus />
     <div class="hint" id="loginMsg" style="color:#b42318;min-height:18px;margin:8px 0"></div>
     <button type="submit" id="loginBtn" style="width:100%">✅ Vào hệ thống</button>
+    <div class="hint" id="webVer" style="text-align:center;margin-top:12px;font-size:12.5px"></div>
   </form>
-</div>
-<div class="modal-bg" id="modalBg" style="display:none">
-  <div class="modal">
-    <button class="close-x" id="modalClose">✕</button>
-    <h2 id="modalTitle">Chi tiết học sinh</h2>
-    <div id="modalBody"></div>
-    <div class="modal-foot"><button type="button" class="secondary exit-btn" data-exit="modalClose">🚪 Thoát</button></div>
-  </div>
-</div>
-
-<div class="modal-bg" id="manageBg" style="display:none">
-  <div class="modal">
-    <button class="close-x" id="manageClose">✕</button>
-    <h2>Quản lý học sinh — <span id="manageClassLabel"></span> <span class="tip" tabindex="0" role="img" aria-label="Chỉ tài khoản quản lý mới thêm/sửa/xóa được học sinh. Không có thao tác nào sửa điểm." data-tip="Chỉ tài khoản quản lý mới thêm/sửa/xóa được học sinh. Không có thao tác nào sửa điểm.">i</span></h2>
-    <div class="form-grid">
-      <div><label>Mã số HS</label><input id="fId" /></div>
-      <div><label>Họ tên</label><input id="fName" /></div>
-      <div><label>Ngày sinh</label><input id="fDob" placeholder="VD: 18/01/2017" /></div>
-      <div><label>Lớp</label><input id="fCls" /></div>
-    </div>
-    <button id="btnAddStudent">➕ Thêm / Cập nhật học sinh</button>
-    <div class="hint" id="manageMsg" style="margin-top:8px"></div>
-    <div class="scroll" style="margin-top:14px"><table id="manageTable"></table></div>
-    <div class="modal-foot"><button type="button" class="secondary exit-btn" data-exit="manageClose">🚪 Thoát</button></div>
-  </div>
-</div>
-
-<div class="modal-bg" id="assignBg" style="display:none">
-  <div class="modal">
-    <button class="close-x" id="assignClose">✕</button>
-    <h2>Phân công giáo viên</h2>
-    <div class="as-tabs">
-      <button type="button" class="as-tab active" data-tab="assign">🧑‍🏫 Phân công</button>
-      <button type="button" class="as-tab" data-tab="list">📝 Đã phân công (sửa / xóa)</button>
-    </div>
-
-    <div id="asPaneAssign">
-      <label for="asTeacher">Giáo viên (mỗi lần 1 người) <span class="tip" tabindex="0" role="img" aria-label="Nhập (hoặc chọn) tên giáo viên, rồi tích các lớp được phân công. Bỏ tích để gỡ phân công. Không bao giờ ghi trùng một giáo viên hai lần vào cùng lớp. Giáo viên chỉ thấy và điểm danh được các lớp đã tích. Phân công / gỡ / đổi giáo viên sẽ tự ghi vào Nhật ký nhận lớp." data-tip="Nhập (hoặc chọn) tên giáo viên, rồi tích các lớp được phân công. Bỏ tích để gỡ phân công. Không bao giờ ghi trùng một giáo viên hai lần vào cùng lớp. Giáo viên chỉ thấy và điểm danh được các lớp đã tích. Phân công / gỡ / đổi giáo viên sẽ tự ghi vào Nhật ký nhận lớp.">i</span></label>
-      <div class="as-combo">
-        <input id="asTeacher" placeholder="Họ và tên giáo viên..." autocomplete="off" role="combobox" aria-expanded="false" aria-controls="asTeacherMenu" />
-        <button type="button" class="secondary as-arrow" id="asTeacherToggle" title="Chọn giáo viên đã lưu" aria-label="Chọn giáo viên đã lưu">▾</button>
-        <button type="button" class="secondary" id="asTeacherNew" title="Nhập tên giáo viên mới">➕ Giáo viên mới</button>
-        <div class="as-menu" id="asTeacherMenu" role="listbox" hidden></div>
-      </div>
-      <div class="as-sub">
-        <label><input type="checkbox" id="asSubOn" /> Dạy thay (cấp quyền điểm danh theo ngày)</label>
-        <span id="asSubDates" style="display:none">Từ <input type="date" id="asSubFrom" /> đến hết <input type="date" id="asSubTo" /></span>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <input id="asSearch" placeholder="Lọc trường / lớp..." style="flex:1" />
-        <button class="secondary" id="asAll" type="button">Tích tất cả</button>
-        <button class="secondary" id="asNone" type="button">Bỏ tích tất cả</button>
-      </div>
-      <div id="asTree"><div class="empty">Đang tải...</div></div>
-      <div class="as-confirm" id="asConfirm" style="display:none"></div>
-      <div class="as-bar">
-        <button id="asSave" type="button">💾 Lưu phân công</button>
-        <button type="button" class="secondary exit-btn" style="margin-left:auto" data-exit="assignClose">🚪 Thoát</button>
-        <span class="hint" id="asMsg" style="flex-basis:100%"></span>
-      </div>
-    </div>
-
-    <div id="asPaneList" style="display:none">
-      <div style="display:flex;gap:8px;align-items:center"><input id="asListSearch" placeholder="Lọc theo giáo viên / trường / lớp..." style="flex:1" /><span class="tip" tabindex="0" role="img" aria-label="Danh sách giáo viên và các lớp đã được phân công. ✎ trên tên giáo viên: sửa tên (áp dụng mọi lớp). ✎ trên một lớp: đổi sang giáo viên khác. ✕: gỡ khỏi lớp. Thay đổi có hiệu lực ngay và tự ghi vào Nhật ký nhận lớp." XX</span></div>
-      <div id="asList"><div class="empty">Đang tải...</div></div>
-      <div class="hint" id="asListMsg" style="margin-top:10px"></div>
-      <div class="modal-foot"><button type="button" class="secondary exit-btn" data-exit="assignClose">🚪 Thoát</button></div>
-    </div>
-  </div>
-</div>
-<div class="modal-bg" id="attBg" style="display:none">
-  <div class="modal modal-wide">
-    <div class="att-head">
-      <h2>Điểm danh — <span id="attLabel"></span></h2>
-      <span class="att-siso">Sĩ số <b id="attSiSo"></b></span>
-      <span class="att-legend"><b class="v-x">x</b> có mặt <b class="v-V">V</b> vắng <b class="v-NL">NL</b> nghỉ luôn <b class="v-new">Mới</b> HS mới</span>
-      <span id="attMsg" role="status"></span>
-      <button type="button" id="attClose">✕ Đóng</button>
-    </div>
-    <div class="att-tools">
-      <button type="button" id="attSave">💾 Lưu</button>
-      <button type="button" id="attUndo">↶ Hoàn tác</button>
-      <button type="button" id="attRedo">↷ Làm lại</button>
-      <button type="button" id="attCopy">Sao chép</button>
-      <button type="button" id="attPaste">Dán</button>
-      <button type="button" id="attClear">Xóa ô</button>
-      <button type="button" id="attMore">+ 5 tiết</button>
-      <button type="button" id="attAddCol">+ Thêm cột</button>
-      <button type="button" id="attSub">👥 Dạy thay</button>
-      <button type="button" id="attReload">Tải lại</button>
-      <span class="tip" tabindex="0" role="img" aria-label="Kéo chuột hoặc Shift+bấm để chọn vùng. Gõ x, v, n, m để điền cả vùng. Bấm lại ô đang chọn để đổi giá trị. Ctrl+C / X / V / Z / Y / S, Ctrl+D điền xuống, Ctrl+R điền phải, Ctrl+A chọn hết. Kéo vùng đã chọn để di chuyển (giữ Ctrl để sao chép); kéo ô vuông góc dưới để điền tiếp. Chuột phải để mở menu; bấm số tiết để chọn hoặc xóa cột. Cột mới luôn thêm ở cuối." data-tip="Kéo chuột hoặc Shift+bấm để chọn vùng. Gõ x, v, n, m để điền cả vùng. Bấm lại ô đang chọn để đổi giá trị. Ctrl+C / X / V / Z / Y / S, Ctrl+D điền xuống, Ctrl+R điền phải, Ctrl+A chọn hết. Kéo vùng đã chọn để di chuyển (giữ Ctrl để sao chép); kéo ô vuông góc dưới để điền tiếp. Chuột phải để mở menu; bấm số tiết để chọn hoặc xóa cột. Cột mới luôn thêm ở cuối.">i</span>
-    </div>
-    <div class="att-body">
-      <div class="att-scroll" id="attScroll"><table class="att-table" id="attTable"></table></div>
-      <aside class="sub-panel" id="subPanel" hidden>
-        <div class="sub-title"><b>Giáo viên dạy thay</b><button type="button" class="secondary" id="subClose">✕</button></div>
-        <div id="subForm">
-          <label for="subName">Giáo viên dạy thay</label><input id="subName" list="subTeachers" autocomplete="off" /><datalist id="subTeachers"></datalist>
-          <label for="subFrom">Từ ngày</label><input type="date" id="subFrom" />
-          <label for="subTo">Đến hết ngày</label><input type="date" id="subTo" />
-          <label for="subNote">Ghi chú</label><input id="subNote" maxlength="300" />
-          <button type="button" id="subAdd">Thêm lịch dạy thay</button>
-        </div>
-        <div class="hint" id="subMsg"></div>
-        <div id="subList"></div>
-      </aside>
-    </div>
-  </div>
-</div>
-
-<div class="modal-bg" id="handoverBg" style="display:none">
-  <div class="modal modal-hv">
-    <button class="close-x" id="hvClose">✕</button>
-    <h2>Nhật ký nhận lớp / trả lớp</h2>
-    <div class="hv-scope"><b id="hvScope"></b><label><input type="checkbox" id="hvAll" /> Xem tất cả lớp</label></div>
-    <div class="hv-form" id="hvForm">
-      <div class="form-grid">
-        <div id="hvTeacherWrap"><label for="hvTeacher">Giáo viên nhận lớp</label><input id="hvTeacher" list="hvTeacherList" placeholder="Họ và tên giáo viên..." autocomplete="off" /><datalist id="hvTeacherList"></datalist></div>
-        <div id="hvTimeWrap"><label for="hvTime">Thời gian <span class="tip" tabindex="0" role="img" aria-label="Để trống = giờ hiện tại (giờ Việt Nam). Muốn ghi bù thì chọn giờ; không được ở tương lai." data-tip="Để trống = giờ hiện tại (giờ Việt Nam). Muốn ghi bù thì chọn giờ; không được ở tương lai.">i</span></label><input id="hvTime" type="datetime-local" /></div>
-        <div><label for="hvNote">Ghi chú (tùy chọn)</label><input id="hvNote" maxlength="300" placeholder="VD: dạy thay, bàn giao sổ..." /></div>
-      </div>
-      <div class="hv-form-bar">
-        <button type="button" id="hvReceive">✅ Nhận lớp</button>
-        <span class="tip" tabindex="0" role="img" aria-label="Bấm ↩ Trả lớp ở dòng “Đang nhận lớp” bên dưới khi kết thúc. Một giáo viên không thể nhận lại lớp khi chưa trả. Chỉ quản lý ghi nhận; giáo viên chỉ xem. Phân công / gỡ / đổi giáo viên ở màn Phân công sẽ tự ghi vào đây." data-tip="Bấm ↩ Trả lớp ở dòng “Đang nhận lớp” bên dưới khi kết thúc. Một giáo viên không thể nhận lại lớp khi chưa trả. Chỉ quản lý ghi nhận; giáo viên chỉ xem. Phân công / gỡ / đổi giáo viên ở màn Phân công sẽ tự ghi vào đây.">i</span>
-      </div>
-    </div>
-    <div class="hv-tools" id="hvTools" style="display:none">
-      <button type="button" class="secondary" id="hvSync" title="Tạo lượt “đang nhận lớp” cho các giáo viên đã được phân công mà nhật ký chưa có">🔄 Đồng bộ từ phân công</button>
-      <button type="button" class="secondary" id="hvDelSel" disabled>🗑 Xóa đã chọn (0)</button>
-      <button type="button" class="secondary hv-danger" id="hvDelAll">🗑 Xóa tất cả</button>
-    </div>
-    <div class="hint" id="hvMsg" style="margin-bottom:8px"></div>
-    <div id="hvRoster"></div>
-    <div id="hvList"></div>
-    <div class="modal-foot"><button type="button" class="secondary exit-btn" data-exit="hvClose">🚪 Thoát</button></div>
-  </div>
-</div>
-
-<button type="button" class="ch-launcher" id="chLauncher" style="display:none" aria-expanded="false" aria-controls="chPanel" aria-label="Trợ giúp (kéo để di chuyển)" title="Trợ giúp — kéo để di chuyển">💬</button>
-<div class="ch-panel" id="chPanel" style="display:none" role="dialog" aria-label="Trợ lý hướng dẫn">
-  <div class="ch-head"><b>💬 Trợ lý hướng dẫn</b><button type="button" id="chClear" title="Xóa hội thoại">Xóa</button><button type="button" id="chClose" aria-label="Đóng">✕</button></div>
-  <div class="ch-log" id="chLog" role="log" aria-live="polite"></div>
-  <form class="ch-form" id="chForm" autocomplete="off"><input id="chInput" maxlength="300" placeholder="Nhập câu hỏi về cách sử dụng..." aria-label="Câu hỏi" /><button type="submit">Gửi</button></form>
 </div>
 
 <script src="js/config.js"></script>
@@ -246,14 +24,6 @@
 <script src="js/api.js"></script>
 <script src="js/users.js"></script>
 <script src="js/auth.js"></script>
-<script src="js/schools.js"></script>
-<script src="js/results.js"></script>
-<script src="js/manage.js"></script>
-<script src="js/assign.js"></script>
-<script src="js/attendance.js"></script>
-<script src="js/handover.js"></script>
-<script src="js/chatbot.js"></script>
-<script src="js/nav.js"></script>
-<script src="js/main.js"></script>
+<script src="js/login.js"></script>
 </body>
 </html>

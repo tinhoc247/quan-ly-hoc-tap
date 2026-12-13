@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Điểm danh — Hệ thống quản lý học tập</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/table.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/layout.css" />
+<link rel="stylesheet" href="css/attendance.css" />
+<link rel="stylesheet" href="css/chatbot.css" />
+</head>
+<body data-page="attend">
+<section class="panel score-bar" id="scoreBar" style="display:none">
+  <div class="panel-grid">
+    <div>
+      <label for="selSchool">Trường</label>
+      <select id="selSchool"><option value="">— Chọn trường —</option></select>
+    </div>
+    <div>
+      <label for="selClass">Lớp</label>
+      <select id="selClass" disabled><option value="">— Chọn lớp —</option></select>
+    </div>
+  </div>
+</section>
+
+<main>
+<section class="content">
+  <div class="card" id="emptyCard" style="display:none"><div class="empty">Chọn một trường rồi một lớp để điểm danh.</div></div>
+  <section class="att-page" id="attBg" style="display:none">
+      <div class="att-head">
+        <h2>Điểm danh — <span id="attLabel"></span></h2>
+        <span class="att-siso">Sĩ số <b id="attSiSo"></b></span>
+        <span class="att-legend"><b class="v-x">x</b> có mặt <b class="v-V">V</b> vắng <b class="v-NL">NL</b> nghỉ luôn <b class="v-new">Mới</b> HS mới</span>
+        <span id="attMsg" role="status"></span>
+      </div>
+      <div class="att-tools">
+        <button type="button" id="attSave">💾 Lưu</button>
+        <label class="att-auto" title="Gạt sang Bật: mọi thay đổi tự được lưu sau khoảng 1,5 giây. Để Tắt: lưu tay bằng nút 💾 Lưu (hoặc Ctrl+S)."><span>Tự động lưu</span><input type="checkbox" id="attAuto" role="switch" /><span class="att-sw" aria-hidden="true"></span><b class="att-st off">Tắt</b><b class="att-st on">Bật</b></label>
+        <button type="button" id="attUndo">↶ Hoàn tác</button>
+        <button type="button" id="attRedo">↷ Làm lại</button>
+        <button type="button" id="attCopy">Sao chép</button>
+        <button type="button" id="attPaste">Dán</button>
+        <button type="button" id="attClear">Xóa ô</button>
+        <button type="button" id="attMore">+ 5 tiết</button>
+        <button type="button" id="attAddCol">+ Thêm cột</button>
+        <button type="button" id="attAddRow" style="display:none" title="Thêm học sinh (hàng) vào lớp này">+ Thêm hàng</button>
+        <button type="button" id="attSub">👥 Dạy thay</button>
+        <button type="button" id="attReload">Tải lại</button>
+        <button type="button" id="attExport" title="Tải bảng điểm danh về máy (Excel hoặc CSV)">⬇ Xuất file</button>
+        <span class="tip" tabindex="0" role="img" aria-label="Kéo chuột hoặc Shift+bấm để chọn vùng. Gõ x, v, n, m để điền cả vùng. Bấm lại ô đang chọn để đổi giá trị. Ctrl+C / X / V / Z / Y / S, Ctrl+D điền xuống, Ctrl+R điền phải, Ctrl+A chọn hết. Kéo vùng đã chọn để di chuyển (giữ Ctrl để sao chép); kéo ô vuông góc dưới để điền tiếp. Chuột phải để mở menu; bấm số tiết để chọn hoặc xóa cột. Cột mới luôn thêm ở cuối." data-tip="Kéo chuột hoặc Shift+bấm để chọn vùng. Gõ x, v, n, m để điền cả vùng. Bấm lại ô đang chọn để đổi giá trị. Ctrl+C / X / V / Z / Y / S, Ctrl+D điền xuống, Ctrl+R điền phải, Ctrl+A chọn hết. Kéo vùng đã chọn để di chuyển (giữ Ctrl để sao chép); kéo ô vuông góc dưới để điền tiếp. Chuột phải để mở menu; bấm số tiết để chọn hoặc xóa cột. Cột mới luôn thêm ở cuối.">i</span>
+      </div>
+      <div class="att-body">
+        <div class="att-scroll" id="attScroll"><table class="att-table" id="attTable"></table></div>
+        <aside class="sub-panel" id="subPanel" hidden>
+          <div class="sub-title"><b>Giáo viên dạy thay</b><button type="button" class="secondary" id="subClose">✕</button></div>
+          <div id="subForm">
+            <label for="subName">Giáo viên dạy thay</label><input id="subName" list="subTeachers" autocomplete="off" /><datalist id="subTeachers"></datalist>
+            <label for="subFrom">Từ ngày</label><input type="date" id="subFrom" />
+            <label for="subTo">Đến hết ngày</label><input type="date" id="subTo" />
+            <label for="subNote">Ghi chú</label><input id="subNote" maxlength="300" />
+            <button type="button" id="subAdd">Thêm lịch dạy thay</button>
+          </div>
+          <div class="hint" id="subMsg"></div>
+          <div id="subList"></div>
+        </aside>
+      </div>
+  </section>
+</section>
+</main>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/schools.js"></script>
+<script src="js/attendance.js"></script>
+<script src="js/attendance-edit.js"></script>
+<script src="js/attendance-export.js"></script>
+<script src="js/chatbot.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

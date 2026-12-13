@@ -1,8 +1,11 @@
-/* Điểm danh: toàn màn hình, tương phản cao */
-#attBg{padding:0;z-index:1000}
-.modal.modal-wide{max-width:none;width:100vw;height:100vh;height:100dvh;max-height:none;border-radius:0;padding:0;display:flex;flex-direction:column;overflow:hidden}
+/* Điểm danh: trang riêng, bảng chiếm hết phần còn lại của màn hình, tương phản cao */
+.att-page{flex:1;min-height:0;flex-direction:column;overflow:hidden;background:#fff}
+body.pg-attend main{padding:0}
+body.pg-attend .content{overflow:hidden}
+body.pg-attend #emptyCard{margin:14px}
+@media(max-width:860px){body.pg-attend{height:100vh;height:100dvh;overflow:hidden}body.pg-attend main{display:flex}}
 .att-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 12px;background:#0b2545;color:#fff}
-.modal-wide h2{margin:0;font-size:17px}
+.att-page h2{margin:0;font-size:17px}
 .att-legend b{display:inline-block;min-width:24px;margin:0 3px 0 8px;padding:0 5px;border-radius:4px;text-align:center}
 #attMsg{margin-left:auto;font-weight:700}
 .att-head button{background:#c62828}
@@ -69,3 +72,34 @@
 .att-pick select{width:auto;flex:1;background:#fff;color:#0b2545;border:1px solid #1d4e89}
 .att-pick span{color:#0b2545}
 .att-pick .sub-now{color:#6a1b9a}
+
+.att-tools .att-auto{position:relative;display:inline-flex;align-items:center;gap:8px;margin:0;padding:3px 6px;color:#0b2545;font-weight:600;font-size:inherit;cursor:pointer;user-select:none}
+.att-tools .att-auto input{position:absolute;opacity:0;width:100%;height:100%;left:0;top:0;margin:0;min-width:0;cursor:pointer}
+.att-sw{position:relative;flex:none;width:42px;height:22px;border-radius:999px;background:#fff;border:2px solid #0b2545;transition:background .18s,border-color .18s}
+.att-sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#0b2545;transition:transform .18s,background .18s}
+.att-auto input:checked + .att-sw{background:#146c2e;border-color:#146c2e}
+.att-auto input:checked + .att-sw::after{transform:translateX(20px);background:#fff}
+.att-auto input:focus-visible + .att-sw{outline:3px solid #ffd166;outline-offset:2px}
+.att-st{min-width:2.2em;font-weight:700}
+.att-st.on{display:none;color:#146c2e}
+.att-auto input:checked ~ .att-st.on{display:inline}
+.att-auto input:checked ~ .att-st.off{display:none}
+
+/* Ngày sinh sửa trực tiếp */
+.att-table td.dob{cursor:text;min-width:96px}
+.att-table td.dob:hover{outline:2px solid #2f6fed;outline-offset:-2px}
+.att-table td.dob .cell-edit{min-width:90px;width:100%;text-align:center}
+/* Hàng BÀI DẠY: chọn, kéo, điền như Excel */
+.att-table thead th.gbai{position:sticky;cursor:cell;outline:none}
+.att-table thead th.hsel{box-shadow:inset 0 0 0 100px rgba(47,111,237,.28)}
+.att-table thead th.hcur{outline:3px solid #111;outline-offset:-3px}
+.att-table thead th.hdrop{outline:2px dashed #6a1b9a;outline-offset:-3px}
+.hfill-h{position:absolute;right:0;bottom:0;width:8px;height:8px;background:#111;border:1px solid #fff;cursor:crosshair}
+.att-table thead th.hsel:not(.hcur){cursor:grab}
+.att-table thead th .cell-edit{min-width:80px}
+
+/* Footer (Có mặt / Vắng) cố định ở đáy vùng cuộn; vị trí bottom của từng hàng tính bằng JS (gFixSticky) */
+.att-table tfoot td{position:sticky;z-index:4;background:#0b2545;color:#fff;font-weight:700}
+.att-table tfoot td.stk{z-index:5}
+.att-table tfoot tr:first-child td{border-top:2px solid #ffd166}
+.att-table tfoot td.c2{box-shadow:3px 0 0 #0b2545}

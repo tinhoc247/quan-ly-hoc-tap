@@ -43,8 +43,28 @@ function gDirtyCount(){ var p = gDiff(G.base, G.d); return Object.keys(p).reduce
 function gMark(){
   var n = gDirtyCount();
   qs("attSave").disabled = !n;
-  gSay(n ? "● " + n + " thay đổi chưa lưu" : (G.savedAt ? "Đã lưu lúc " + G.savedAt : ""), n ? "#ffd166" : "");
+  gSay(n ? (gAutoOn() ? "● Sẽ tự lưu (" + n + " thay đổi)…" : "● " + n + " thay đổi chưa lưu") : (G.savedAt ? "Đã lưu lúc " + G.savedAt : ""), n ? "#ffd166" : "");
+  if (n && gAutoOn()) gAutoSchedule();
 }
+// Tự động lưu: ghi nhớ lựa chọn trên máy này; tắt = lưu thủ công (💾 / Ctrl+S)
+function gAutoOn(){ var c = qs("attAuto"); return !!(c && c.checked); }
+function gAutoSchedule(){
+  var g = G; if (!g) return;
+  clearTimeout(g.autoT);
+  g.autoT = setTimeout(function(){
+    if (G !== g || !g.d || !gDirtyCount() || !gAutoOn()) return;
+    if (g.saving || (document.activeElement && document.activeElement.className === "cell-edit")) { gAutoSchedule(); return; }
+    gSave();
+  }, 1500);
+}
+(function(){
+  var c = qs("attAuto"), KEY = "att_autosave";
+  try { c.checked = localStorage.getItem(KEY) === "1"; } catch (e) {}
+  c.addEventListener("change", function(){
+    try { localStorage.setItem(KEY, c.checked ? "1" : "0"); } catch (e) {}
+    if (G && G.d) { if (c.checked) { if (gDirtyCount()) gAutoSchedule(); } else clearTimeout(G.autoT); gMark(); }
+  });
+})();
 // Mọi thao tác sửa đi qua đây để hoàn tác được
 function gDo(fn){
   var before = gCopyObj(G.d);
@@ -55,7 +75,28 @@ function gDo(fn){
   G.redo = [];
   gRender(); gMark();
 }
-function gHistory(from, to){ if (!G || !from.length) return; to.push(G.d); G.d = from.pop(); gRender(); gMark(); }
+// Ô nào khác nhau giữa 2 bản (ô điểm danh, cột chữ, ghi chú) -> hình chữ nhật bao quanh các ô đó
+function gChangedRect(a, b){
+  var rows = {}, colOf = {}, r0 = 1e9, r1 = -1, c0 = 1e9, c1 = -1;
+  G.students.forEach(function(s, i){ rows[s.id] = i; });
+  G.columns.forEach(function(c, i){ if (c.k === "t") colOf["t" + c.t] = i; else if (c.k === "col") colOf["c" + c.id] = i; else if (c.k === "note") colOf.n = i; });
+  function hit(id, key){ var r = rows[id], c = colOf[key]; if (r == null || c == null) return; r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
+  function two(x, y, pre){
+    Object.keys(Object.assign({}, x, y)).forEach(function(id){
+      var i = x[id] || {}, j = y[id] || {};
+      Object.keys(Object.assign({}, i, j)).forEach(function(k){ if ((i[k] || "") !== (j[k] || "")) hit(id, pre + k); });
+    });
+  }
+  two(a.cells, b.cells, "t"); two(a.extra, b.extra, "c");
+  Object.keys(Object.assign({}, a.notes, b.notes)).forEach(function(id){ if ((a.notes[id] || "") !== (b.notes[id] || "")) hit(id, "n"); });
+  return r1 < 0 ? null : { r0:r0, r1:r1, c0:c0, c1:c1 };
+}
+function gHistory(from, to){
+  if (!G || !from.length) return;
+  var prev = G.d; to.push(prev); G.d = from.pop(); gRender(); gMark();
+  var rc = gChangedRect(prev, G.d); // con trỏ nhảy tới ô vừa hoàn tác / làm lại và được cuộn vào vùng nhìn thấy
+  if (rc) { G.hsel = null; G.sel = { ar:rc.r0, ac:rc.c0, r:rc.r1, c:rc.c1 }; gPaint(true); }
+}
 function gDateParts(iso){
   var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
   if (!m) return null;
@@ -63,7 +104,6 @@ function gDateParts(iso){
   return { dm: m[3] + "." + m[2], thu: w === 0 ? "CN" : "Thứ " + (w + 1), full: m[3] + "/" + m[2] + "/" + m[1] };
 }
 function gSubOn(date){ return date ? G.subs.filter(function(s){ return s.from <= date && date <= s.to; }) : []; }
-function gToday(){ var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
 // Giáo viên: không chọn ngày tương lai; dạy thay chỉ trong khoảng được cấp; GV phụ trách trừ những ngày người khác dạy thay
 function gMine(date){
   if (isManager() || !date) return true;
@@ -74,27 +114,22 @@ function gMine(date){
 }
 var G_DENY = "Bạn chưa được cấp quyền.";
 function gDenyMsg(){ return G_DENY; }
-// Hộp thông báo trong trang (thay cho alert của trình duyệt, tiêu đề "Lưu ý")
-function gNotice(text){
-  var bg = document.createElement("div");
-  bg.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px";
-  bg.innerHTML = "<div role='alertdialog' aria-modal='true' style='background:#fff;color:#1f2937;border-radius:14px;padding:20px 22px;max-width:380px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25);font-family:inherit'>" +
-    "<div style='font-size:18px;font-weight:700;margin-bottom:8px'>Lưu ý</div>" +
-    "<div style='font-size:15px;line-height:1.5'>" + escapeHtml(text) + "</div>" +
-    "<div style='text-align:right;margin-top:16px'><button type='button' style='padding:8px 22px;border:0;border-radius:10px;background:#2563eb;color:#fff;font-size:15px;cursor:pointer'>OK</button></div></div>";
-  function close(){ if (bg.parentNode) bg.remove(); document.removeEventListener("keydown", key, true); }
-  function key(e){ if (e.key === "Escape" || e.key === "Enter") { e.preventDefault(); close(); } }
-  bg.addEventListener("mousedown", function(e){ if (e.target === bg) close(); });
-  bg.querySelector("button").addEventListener("click", close);
-  document.addEventListener("keydown", key, true);
-  document.body.appendChild(bg);
-  bg.querySelector("button").focus();
-}
-function gGvDefault(date){
-  var t = String((G.cd && G.cd.teacher) || "").trim();
-  if (!isManager()) return AUTH.ten;
+// Hộp thông báo trong trang: dùng chung hộp thoại “Chú ý” (uiAlert ở util.js)
+function gNotice(text){ uiAlert(text); }
+// Họ tên GV của 1 buổi = người được phân công dạy ngày đó: giáo viên dạy thay đang có hiệu lực, nếu không thì giáo viên phụ trách lớp
+function gGvFor(date){
   var sb = gSubOn(date);
-  return sb.length ? sb[0].teacher : (t || AUTH.ten);
+  return sb.length ? String(sb[0].teacher || "").trim() : String((G.cd && G.cd.teacher) || "").trim();
+}
+function gGvDefault(date){ return gGvFor(date) || AUTH.ten; }
+// Đồng bộ tên GV theo ngày cho mọi tiết đã có ngày (ghi cả vào bản gốc nên không tính là "thay đổi chưa lưu"; tên được lưu cùng lần lưu kế tiếp của tiết đó)
+function gSyncGv(){
+  if (!G || !G.d) return;
+  Object.keys(G.d.sess).forEach(function(t){
+    var s = G.d.sess[t]; if (!s.ngay) return;
+    var w = gGvFor(s.ngay);
+    if (w && s.gv !== w) { s.gv = w; var b = G.base && G.base.sess && G.base.sess[t]; if (b) b.gv = w; }
+  });
 }
 function gHasNL(id, beforeT){
   var c = G.d.cells[id]; if (!c) return false;
@@ -133,6 +168,7 @@ function gPut(r, c, v){
 }
 
 function gRender(fresh){
+  gSyncGv();
   var box = qs("attScroll"), x = box.scrollLeft, y = box.scrollTop, mgr = isManager();
   var cols = G.columns = gColumns(), sess = cols.filter(function(c){ return c.k === "t"; }), extra = cols.filter(function(c){ return c.k === "col"; });
   var h = "<thead>";
@@ -145,8 +181,8 @@ function gRender(fresh){
       if (i === 0) h += "<th class='gt'" + a + " title='Bấm: chọn cả cột · Chuột phải: chèn / xóa cột'>" + t + "</th>";
       else if (i === 1) h += "<th" + a + ">" + (p ? p.thu : "") + "</th>";
       else if (i === 2) h += "<th class='gdate'" + a + ">" + (p ? p.dm : "chọn") + "</th>";
-      else if (i === 3) { var isSub = gSubOn(s.ngay).some(function(q){ return fold(q.teacher) === fold(s.gv); }); h += "<th class='ggv" + (isSub ? " sub" : "") + "'" + a + " title='" + (isSub ? "Giáo viên dạy thay. " : "") + (mgr ? "Bấm đúp để sửa" : "") + "'>" + escapeHtml(s.gv) + "</th>"; }
-      else if (i === 4) h += "<th class='gbai'" + a + (mgr ? " title='Bấm đúp để sửa'" : "") + ">" + escapeHtml(s.bai) + "</th>";
+      else if (i === 3) { var isSub = gSubOn(s.ngay).some(function(q){ return fold(q.teacher) === fold(s.gv); }); h += "<th class='ggv" + (isSub ? " sub" : "") + "'" + a + " title='" + (isSub ? "Giáo viên dạy thay. " : "") + "Tự động cập nhật theo ngày"  + "'>" + escapeHtml(s.gv) + "</th>"; }
+      else if (i === 4) h += "<th class='gbai'" + a + (mgr ? " tabindex='-1' title='Bấm đúp để sửa · Kéo, sao chép như Excel'" : "") + ">" + escapeHtml(s.bai) + "</th>";
       else h += "<th class='gdone" + (s.done ? " on" : "") + "'><input type='checkbox'" + a + (s.done ? " checked" : "") + "/><button class='gfill'" + a + " title='Điền x cho ô còn trống'>x</button></th>";
     });
     if (!i && extra.length) h += "<th class='pad' rowspan='6' colspan='" + extra.length + "'></th>";
@@ -156,12 +192,12 @@ function gRender(fresh){
   cols.forEach(function(c){ h += c.k === "col" ? "<th class='gcol' data-col='" + c.id + "' title='Bấm để đổi tên / xóa cột'>" + escapeHtml(c.name) + " ▾</th>" : "<th>" + (c.k === "note" ? c.name : "") + "</th>"; });
   h += "</tr></thead><tbody>";
   G.students.forEach(function(s, r){
-    h += "<tr><td class='stk c1'>" + escapeHtml(s.id) + "</td><td class='stk c2'>" + escapeHtml(s.name) + "</td><td class='dob'>" + escapeHtml(s.dob || "") + "</td>";
+    h += "<tr><td class='stk c1'>" + escapeHtml(s.id) + "</td><td class='stk c2'>" + escapeHtml(s.name) + "</td><td class='dob' data-r='" + r + "' title='Bấm để sửa ngày sinh'>" + escapeHtml(s.dob || "") + "</td>";
     cols.forEach(function(c, i){ var v = gGet(r, i); h += "<td tabindex='-1' class='cell " + (c.k === "t" ? "ac " + gClass(v) + (gMine(gSess(c.t).ngay) ? "" : " lock") : "txt") + "' data-r='" + r + "' data-c='" + i + "'>" + escapeHtml(v) + "</td>"; });
     h += "</tr>";
   });
   h += "</tbody><tfoot>";
-  [["Có mặt (x)", ["x","Mới"]], ["Vắng (V)", ["V"]]].forEach(function(f){
+  [["Có mặt (x)", ["x","Mới"]], ["Vắng (V)", ["V","NL"]]].forEach(function(f){
     h += "<tr class='foot'><td class='stk c1'></td><td class='stk c2'>" + f[0] + "</td><td colspan='2'></td>";
     sess.forEach(function(c){
       var n = 0, any = false;
@@ -172,6 +208,7 @@ function gRender(fresh){
     h += "</tr>";
   });
   qs("attTable").innerHTML = h + "</tfoot>";
+  qs("attAddRow").style.display = mgr ? "" : "none";
   qs("attSiSo").textContent = G.students.filter(function(s){ return !gHasNL(s.id); }).length;
   gFixSticky(); gPaint();
   if (fresh) {
@@ -187,6 +224,18 @@ function gFixSticky(){
     Array.prototype.forEach.call(tr.children, function(th){ th.style.top = top + "px"; });
     top += tr.offsetHeight;
   });
+  // Footer dính đáy: hàng cuối bottom = 0, các hàng trên cộng dồn chiều cao hàng bên dưới
+  var bottom = 0, tf = qs("attTable").tFoot;
+  if (tf) Array.prototype.slice.call(tf.rows).reverse().forEach(function(tr){
+    Array.prototype.forEach.call(tr.children, function(td){ td.style.bottom = bottom + "px"; });
+    bottom += tr.offsetHeight;
+  });
+  // Cho vùng cuộn biết phần bị hàng/cột dính che: ô được chọn (focus, phím mũi tên, Enter) luôn cuộn vào vùng nhìn thấy, không nằm dưới footer
+  var box = qs("attScroll"), tb = qs("attTable"), r0 = tb.tBodies[0] && tb.tBodies[0].rows[0], left = 0;
+  if (r0) { left = (r0.cells[0] ? r0.cells[0].offsetWidth : 0) + (r0.cells[1] ? r0.cells[1].offsetWidth : 0); }
+  box.style.scrollPaddingTop = top + "px";
+  box.style.scrollPaddingBottom = bottom + "px";
+  box.style.scrollPaddingLeft = left + "px";
 }
 
 function gPickDate(th){
@@ -206,8 +255,8 @@ function gPickDate(th){
     close();
     if (!gMine(v)) { gNotice(G_DENY); return; }
     gDo(function(){
-      var s = gEditSess(t), auto = !old.gv || old.gv === gGvDefault(old.ngay);
-      s.ngay = v; if (v && auto) s.gv = gGvDefault(v);
+      var s = gEditSess(t);
+      s.ngay = v; if (v) s.gv = gGvDefault(v); // GV theo ngày được phân công
     });
   });
   document.body.appendChild(pop);
@@ -220,6 +269,7 @@ function gPickDate(th){
 function gTd(r, c){ return qs("attTable").querySelector("td[data-r='" + r + "'][data-c='" + c + "']"); }
 function gRect(){ var s = G.sel; return s && { r0:Math.min(s.ar, s.r), r1:Math.max(s.ar, s.r), c0:Math.min(s.ac, s.c), c1:Math.min(Math.max(s.ac, s.c), G.columns.length - 1) }; }
 function gPaint(focus){
+  if (typeof gHPaint === "function") gHPaint();
   var q = gRect();
   Array.prototype.forEach.call(qs("attTable").querySelectorAll("td.cell"), function(td){
     var r = +td.dataset.r, c = +td.dataset.c;
@@ -233,7 +283,7 @@ function gPaint(focus){
 }
 function gSelect(r, c, extend){
   r = Math.max(0, Math.min(r, G.students.length - 1)); c = Math.max(0, Math.min(c, G.columns.length - 1));
-  G.sel = extend && G.sel ? { ar:G.sel.ar, ac:G.sel.ac, r:r, c:c } : { ar:r, ac:c, r:r, c:c };
+  G.hsel = null; G.sel = extend && G.sel ? { ar:G.sel.ar, ac:G.sel.ac, r:r, c:c } : { ar:r, ac:c, r:r, c:c };
   gPaint(true);
 }
 function gEach(fn){ var q = gRect(), r, c; if (!q) return; for (r = q.r0; r <= q.r1; r++) for (c = q.c0; c <= q.c1; c++) fn(r, c); }
@@ -278,7 +328,7 @@ function gDrop(d, to, copy){
       else if (!gPut(r, c, val(r, c))) bad++;
     }
   });
-  G.sel = { ar:to.r0, ac:to.c0, r:to.r1, c:to.c1 }; gPaint(true);
+  G.hsel = null; G.sel = { ar:to.r0, ac:to.c0, r:to.r1, c:to.c1 }; gPaint(true);
   if (bad) gSay("Bỏ qua " + bad + " ô không hợp lệ cho cột tiết", "#ffd166");
 }
 // Ctrl+D: điền xuống từ hàng đầu vùng chọn; Ctrl+R: điền sang phải từ cột đầu
@@ -286,14 +336,17 @@ function gFillDir(down){
   var q = gRect(); if (!q) return;
   gDrop({ mode:"fill", src: down ? { r0:q.r0, r1:q.r0, c0:q.c0, c1:q.c1 } : { r0:q.r0, r1:q.r1, c0:q.c0, c1:q.c0 } }, q);
 }
+function gAnySel(){ return !!(G && (G.sel || G.hsel)); }
+function gClearAny(){ if (G.hsel) gHFill(""); else gFill(""); }
+function gPasteAny(t){ if (G.hsel) gHPaste(t); else gPaste(t); }
 function gCopy(cut){
-  gBuf = gText();
+  gBuf = G.hsel ? gHText() : gText();
   if (navigator.clipboard) navigator.clipboard.writeText(gBuf).catch(function(){});
-  if (cut) gFill("");
+  if (cut) gClearAny();
 }
 function gPasteButton(){
   var p = navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject();
-  p.then(gPaste, function(){ gPaste(gBuf); });
+  p.then(gPasteAny, function(){ gPasteAny(gBuf); });
 }
 function gEdit(td, first){
   var r = +td.dataset.r, c = +td.dataset.c, inp = document.createElement("input"), done = false;
@@ -330,13 +383,66 @@ function gDeleteTiet(at){ // xóa cột tiết, các tiết sau dồn sang trái
     G.N = N - 1;
   });
 }
-function gAddCol(){
+// Khóa cột tự đặt nằm giữa a và b (so theo thứ tự chữ, ký tự 0-9a-z) — để quản lý chèn cột vào vị trí bất kỳ
+function gKeyBetween(a, b){
+  var A = "0123456789abcdefghijklmnopqrstuvwxyz", res = "", i = 0, ta = true, tb = !!b, lo, hi, m;
+  for (var n = 0; n < 40; n++, i++) {
+    lo = ta && i < a.length ? A.indexOf(a.charAt(i)) : 0;
+    hi = tb && i < b.length ? A.indexOf(b.charAt(i)) : 36;
+    if (tb && i >= b.length) return "";
+    if (lo + 1 < hi) { m = Math.floor((lo + hi) / 2); return res + A.charAt(m); }
+    res += A.charAt(lo);
+    if (lo < hi) tb = false;
+    if (ta && i >= a.length) ta = false;
+  }
+  return "";
+}
+function gNewColKey(nearId, side){ // side: -1 = bên trái cột nearId, 1 = bên phải; không có nearId = cuối bảng
+  var ids = Object.keys(G.d.cols).sort(), i = ids.indexOf(nearId), key = "";
+  if (i > -1) {
+    var a = side < 0 ? (i > 0 ? ids[i - 1] : "") : ids[i], b = side < 0 ? ids[i] : (i + 1 < ids.length ? ids[i + 1] : null);
+    var k = gKeyBetween(a.slice(1), b ? b.slice(1) : null);
+    key = k ? "k" + k : "";
+    if (key && (!(key > a) || (b && !(key < b)) || G.d.cols[key])) key = "";
+  }
+  return key || "k" + Date.now().toString(36);
+}
+function gAddCol(nearId, side){
   if (!G) return;
   if (!G.canCols) { gNotice("Cần dán Code.gs v1.0.11 và Deploy → New version để thêm cột."); return; }
-  var name = (prompt("Tên cột mới (vd: Điểm miệng, SĐT phụ huynh):") || "").trim();
-  if (!name) return;
-  gDo(function(){ G.d.cols["k" + Date.now().toString(36)] = name.slice(0, 60); });
-  qs("attScroll").scrollLeft = qs("attScroll").scrollWidth; // cuộn tới cột vừa thêm ở cuối
+  uiPrompt("Tên cột mới (vd: Điểm miệng, SĐT phụ huynh):", "", function(v){
+    var name = (v || "").trim();
+    if (!name || !G) return;
+    var key = gNewColKey(nearId, side);
+    gDo(function(){ G.d.cols[key] = name.slice(0, 60); });
+    if (!nearId) qs("attScroll").scrollLeft = qs("attScroll").scrollWidth; // cuộn tới cột vừa thêm ở cuối
+  });
+}
+// Quản lý: chèn 1 cột tiết trống tại vị trí at, các tiết từ đó trở đi dồn sang phải
+function gInsertTiet(at){
+  var N = gTotalCols();
+  if (N >= 300) { gNotice("Tối đa 300 tiết."); return; }
+  function move(m){
+    var out = {};
+    Object.keys(m).forEach(function(t){ var n = +t; out[n >= at ? n + 1 : n] = m[t]; });
+    return out;
+  }
+  gDo(function(){
+    G.d.sess = move(G.d.sess);
+    Object.keys(G.d.cells).forEach(function(id){ G.d.cells[id] = move(G.d.cells[id]); });
+    G.N = N + 1;
+  });
+}
+// Quản lý: xóa toàn bộ dữ liệu điểm danh (ô, ghi chú, cột tự đặt) của các học sinh ở hàng đang chọn
+function gClearRows(){
+  var q = gRect(); if (!q) return;
+  var n = q.r1 - q.r0 + 1;
+  uiConfirm("Xóa toàn bộ dữ liệu điểm danh của " + n + " học sinh đang chọn (ô tiết, ghi chú, cột tự thêm)? Có thể hoàn tác bằng Ctrl+Z trước khi lưu.", function(){
+    if (!G) return;
+    gDo(function(){
+      for (var r = q.r0; r <= q.r1; r++) { var id = G.students[r].id; delete G.d.cells[id]; delete G.d.notes[id]; delete G.d.extra[id]; }
+    });
+  });
 }
 function gMenu(x, y, items){
   gCloseMenu();
@@ -353,9 +459,13 @@ function gMenu(x, y, items){
 function gCloseMenu(){ var m = qs("attMenu"); if (m) m.remove(); }
 function gSelectCol(t){
   var c = G.columns.findIndex(function(o){ return o.t === t; });
-  G.sel = { ar:G.students.length - 1, ac:c, r:0, c:c }; gPaint(true);
+  G.hsel = null; G.sel = { ar:G.students.length - 1, ac:c, r:0, c:c }; gPaint(true);
 }
-function gCellItems(){ return [["Sao chép (Ctrl+C)", function(){ gCopy(); }], ["Cắt (Ctrl+X)", function(){ gCopy(true); }], ["Dán (Ctrl+V)", gPasteButton], ["Xóa nội dung (Delete)", function(){ gFill(""); }]]; }
+function gCellItems(){
+  var items = [["Sao chép (Ctrl+C)", function(){ gCopy(); }], ["Cắt (Ctrl+X)", function(){ gCopy(true); }], ["Dán (Ctrl+V)", gPasteButton], ["Xóa nội dung (Delete)", function(){ gFill(""); }]];
+  if (isManager()) items.push(["Xóa dữ liệu của học sinh đang chọn", gClearRows]);
+  return items;
+}
 
 // ---------- Dạy thay ----------
 function gSubRender(){
@@ -407,32 +517,54 @@ function gLoad(pre){
     gSubRender(); gRender(true); gMark();
   }).catch(function(e){ if (G !== g) return; gBusy(false); qs("attTable").innerHTML = ""; gSay("Không gọi được API: " + (e.message || e), "#ffb4ab"); });
 }
-function gSave(){
-  if (!G || !G.d || !gDirtyCount()) return;
+function gSave(done){
+  if (!G || !G.d || !gDirtyCount() || G.saving) return;
   var g = G, sent = gCopyObj(g.d), payload = gDiff(g.base, sent);
+  clearTimeout(g.autoT); g.saving = true;
   qs("attSave").disabled = true; gSay("Đang lưu…");
   apiPost({ action:"appGridSave", school:g.school, cls:g.cls, data:JSON.stringify(payload) }).then(function(res){
+    g.saving = false;
     if (G !== g) return;
-    if (!res || res.status !== "ok") { gSay("Lỗi: " + ((res && res.message) || "không lưu được"), "#ffb4ab"); qs("attSave").disabled = false; return; }
+    if (!res || res.status !== "ok") { gSay("Lỗi: " + ((res && res.message) || "không lưu được") + " — bấm 💾 Lưu để thử lại", "#ffb4ab"); qs("attSave").disabled = false; return; }
     g.base = sent; g.savedAt = new Date().toLocaleTimeString("vi-VN"); gMark();
-  }).catch(function(e){ gSay("Không gọi được API: " + (e.message || e), "#ffb4ab"); qs("attSave").disabled = false; });
+    if (typeof done === "function") done();
+  }).catch(function(e){ g.saving = false; if (G !== g) return; gSay("Không gọi được API: " + (e.message || e) + " — bấm 💾 Lưu để thử lại", "#ffb4ab"); qs("attSave").disabled = false; });
 }
 function gClose(){
-  if (G && G.d && gDirtyCount() && !confirm("Còn thay đổi chưa lưu. Đóng và bỏ các thay đổi này?")) return;
   gCloseMenu(); gBusy(false); qs("attBg").style.display = "none"; G = null;
+  qs("scoreBar").style.display = "block";
 }
 
 function gOpen(school, cls, cd, keep, pre){ // keep: giữ bảng cũ (mờ) tới khi bảng mới tải xong
+  var gp = window.gPrefetch; window.gPrefetch = null; // bảng tải sẵn lúc vào trang: chỉ dùng 1 lần, còn mới và đúng lớp
+  if (!pre && gp && gp.key === school + "|" + cls && Date.now() - gp.at < 20000) pre = gp.pre;
   G = { school:school, cls:cls, cd:cd, students:[], N:ATT_MIN_TIET, d:null, subs:[], sel:null, undo:[], redo:[] };
   qs("attLabel").textContent = school + " — Lớp " + cls;
   if (!keep) { qs("attSiSo").textContent = ""; qs("attTable").innerHTML = ""; }
   qs("subPanel").hidden = true; qs("subList").innerHTML = ""; qs("subMsg").textContent = "";
   qs("attBg").style.display = "flex";
+  qs("emptyCard").style.display = "none";
+  qs("scoreBar").style.display = "none"; // đã có ô chọn Trường / Lớp ngay trong bảng điểm danh
   gLoad(pre);
 }
-qs("btnAttend").addEventListener("click", function(){
-  if (state.school && state.cls) gOpen(state.school, state.cls, state.data);
-  else gNotice("Chọn trường và lớp trước, rồi bấm Điểm danh.");
+
+// schools.js gọi khi đã chọn xong trường + lớp (lần đầu vào trang hoặc chọn ở thanh phía trên)
+function applyClassData(d){
+  if (G && G.school === state.school && G.cls === state.cls) { G.cd = d; return; }
+  gOpen(state.school, state.cls, d);
+}
+function onClassCleared(){ if (G) gClose(); }
+
+// Rời trang khi còn thay đổi chưa lưu: tự lưu nếu đang bật "Tự động lưu", ngược lại hỏi lại
+var gLeaving = false; // người dùng đã xác nhận bỏ thay đổi -> đừng hỏi thêm lần nữa ở beforeunload
+window.beforeLeave = function(go){
+  if (!G || !G.d || !gDirtyCount()) { go(); return; }
+  if (G.saving) { uiAlert("Đang lưu, vui lòng thử lại sau giây lát."); return; }
+  if (gAutoOn()) { gSave(go); return; }
+  uiConfirm("Còn thay đổi chưa lưu. Rời trang và bỏ các thay đổi này?", function(){ gLeaving = true; go(); });
+};
+window.addEventListener("beforeunload", function(e){
+  if (!gLeaving && G && G.d && gDirtyCount()) { e.preventDefault(); e.returnValue = ""; }
 });
 
 // ---------- Trường / lớp được phân công (giáo viên chỉ nhận về lớp của mình) ----------
@@ -451,7 +583,13 @@ function gPicker(){
 }
 // Đổi trường / lớp ngay trong điểm danh; màn Xem điểm cũng chuyển theo
 function gSwitch(school, cls){
-  if (gDirtyCount() && !confirm("Còn thay đổi chưa lưu. Chuyển lớp và bỏ các thay đổi này?")) { gRender(); return; }
+  if (gDirtyCount()) {
+    uiConfirm("Còn thay đổi chưa lưu. Chuyển lớp và bỏ các thay đổi này?", function(){ gSwitchGo(school, cls); }, function(){ gRender(); });
+    return;
+  }
+  gSwitchGo(school, cls);
+}
+function gSwitchGo(school, cls){
   var g = G;
   gSay("Đang mở lớp…"); gBusy(true);
   Promise.resolve(SD[school] || fetchSchool(school)).then(function(o){
@@ -467,24 +605,32 @@ function gSwitch(school, cls){
     })).then(function(cd){
       if (G !== g) return;
       o.byClass[c] = cd;
-      state.school = school; state.data = null; state.cls = "";
+      state.school = school; state.cls = c; state.data = cd; saveLast();
       qs("selSchool").value = school;
       fillSelect(qs("selClass"), o.classes, "— Chọn lớp —"); qs("selClass").disabled = false; qs("selClass").value = c;
-      selectClass(c);
       gOpen(school, c, cd, true, pre);
     });
   }).catch(function(e){ if (G === g) { gBusy(false); gRender(); gSay("Lỗi: " + (e.message || e), "#ffb4ab"); } });
 }
-qs("attClose").onclick = gClose;
 qs("attSave").onclick = gSave;
-qs("attReload").onclick = function(){ if (G && (!G.d || !gDirtyCount() || confirm("Tải lại sẽ bỏ các thay đổi chưa lưu. Tiếp tục?"))) gLoad(); };
+qs("attReload").onclick = function(){
+  if (!G) return;
+  if (!G.d || !gDirtyCount()) { gLoad(); return; }
+  uiConfirm("Tải lại sẽ bỏ các thay đổi chưa lưu. Tiếp tục?", function(){ if (G) gLoad(); });
+};
 qs("attMore").onclick = function(){ if (G && G.d) { G.N = Math.min(300, gTotalCols() + 5); gRender(); } };
-qs("attAddCol").onclick = function(){ if (G && G.d) gAddCol(); };
+qs("attAddCol").onclick = function(e){
+  if (!G || !G.d) return;
+  if (!isManager()) { gAddCol(); return; }
+  var r = e.currentTarget.getBoundingClientRect();
+  gMenu(r.left, r.bottom + 4, [["Thêm cột chữ (tự đặt tên) ở cuối", function(){ gAddCol(); }],
+    ["Thêm 1 cột tiết ở cuối", function(){ gInsertTiet(gTotalCols() + 1); }]]);
+};
 qs("attUndo").onclick = function(){ if (G) gHistory(G.undo, G.redo); };
 qs("attRedo").onclick = function(){ if (G) gHistory(G.redo, G.undo); };
-qs("attCopy").onclick = function(){ if (G && G.sel) gCopy(); };
-qs("attPaste").onclick = function(){ if (G && G.sel) gPasteButton(); };
-qs("attClear").onclick = function(){ if (G && G.sel) gFill(""); };
+qs("attCopy").onclick = function(){ if (gAnySel()) gCopy(); };
+qs("attPaste").onclick = function(){ if (gAnySel()) gPasteButton(); };
+qs("attClear").onclick = function(){ if (gAnySel()) gClearAny(); };
 qs("attSub").onclick = function(){
   var p = qs("subPanel"); p.hidden = !p.hidden;
   if (!p.hidden && isManager()) apiGet({ action:"appAssignGet" }).then(function(res){
@@ -499,7 +645,7 @@ qs("subAdd").onclick = function(){
 };
 qs("subList").onclick = function(e){
   var id = e.target.getAttribute("data-id");
-  if (id && confirm("Xóa lịch dạy thay này? Giáo viên đó sẽ mất quyền vào lớp.")) gSubSave({ op:"delete", id:id });
+  if (id) uiConfirm("Xóa lịch dạy thay này? Giáo viên đó sẽ mất quyền vào lớp.", function(){ gSubSave({ op:"delete", id:id }); });
 };
 
 (function(){
@@ -565,27 +711,28 @@ qs("subList").onclick = function(e){
   function colMenu(t, x, y){
     gSelectCol(t);
     var items = gCellItems();
-    if (isManager()) items.push(["Xóa cột tiết " + t, function(){ if (confirm("Xóa cột tiết " + t + "? Các tiết sau sẽ dồn sang trái.")) gDeleteTiet(t); }]);
+    if (isManager()) {
+      items.push(["Chèn cột tiết bên trái", function(){ gInsertTiet(t); }]);
+      items.push(["Chèn cột tiết bên phải", function(){ gInsertTiet(t + 1); }]);
+      items.push(["Xóa cột tiết " + t, function(){ uiConfirm("Xóa cột tiết " + t + "? Các tiết sau sẽ dồn sang trái.", function(){ if (G) gDeleteTiet(t); }); }]);
+    }
     gMenu(x, y, items);
   }
   tb.addEventListener("click", function(e){
     if (!G || !G.d) return;
     var el = e.target, t = +el.getAttribute("data-t"), id = el.getAttribute("data-col");
     if (el.matches("th.gt")) colMenu(t, e.clientX, e.clientY);
-    else if (el.matches("th.gcol")) gMenu(e.clientX, e.clientY, [["Đổi tên cột", function(){ var n = (prompt("Tên cột:", G.d.cols[id]) || "").trim(); if (n) gDo(function(){ G.d.cols[id] = n.slice(0, 60); }); }],
-      ["Xóa cột", function(){ if (confirm("Xóa cột “" + G.d.cols[id] + "” và dữ liệu trong cột?")) gDo(function(){ delete G.d.cols[id]; Object.keys(G.d.extra).forEach(function(s){ delete G.d.extra[s][id]; }); }); }]]);
+    else if (el.matches("th.gcol")) {
+      var colItems = [["Đổi tên cột", function(){ uiPrompt("Tên cột:", G.d.cols[id], function(v){ var n = (v || "").trim(); if (n && G) gDo(function(){ G.d.cols[id] = n.slice(0, 60); }); }); }],
+        ["Xóa cột", function(){ uiConfirm("Xóa cột “" + G.d.cols[id] + "” và dữ liệu trong cột?", function(){ if (G) gDo(function(){ delete G.d.cols[id]; Object.keys(G.d.extra).forEach(function(s){ delete G.d.extra[s][id]; }); }); }); }]];
+      if (isManager()) colItems.push(["Chèn cột bên trái", function(){ gAddCol(id, -1); }], ["Chèn cột bên phải", function(){ gAddCol(id, 1); }],
+        ["Xóa nội dung cột (giữ cột)", function(){ uiConfirm("Xóa nội dung của cột “" + G.d.cols[id] + "”?", function(){ if (G) gDo(function(){ Object.keys(G.d.extra).forEach(function(s){ delete G.d.extra[s][id]; if (!Object.keys(G.d.extra[s]).length) delete G.d.extra[s]; }); }); }); }]);
+      gMenu(e.clientX, e.clientY, colItems);
+    }
     else if (el.matches("th.gdate")) gPickDate(el);
     else if (el.matches("button.gfill")) gDo(function(){
       G.columns.forEach(function(col, c){ if (col.t !== t) return; G.students.forEach(function(s, r){ if (!gGet(r, c) && !gHasNL(s.id, t)) gPut(r, c, "x"); }); });
     });
-  });
-  tb.addEventListener("dblclick", function(e){
-    if (!G || !G.d) return;
-    var el = e.target.closest("th.gbai, th.ggv"); if (!el) return;
-    var t = +el.dataset.t, key = el.classList.contains("gbai") ? "bai" : "gv";
-    if (!isManager()) return;
-    var v = prompt((key === "bai" ? "Bài dạy" : "Giáo viên dạy") + " tiết " + t + ":", gSess(t)[key]);
-    if (v !== null) gDo(function(){ gEditSess(t)[key] = v.trim(); });
   });
   tb.addEventListener("change", function(e){
     if (!G) return;
@@ -610,17 +757,17 @@ qs("subList").onclick = function(e){
     e.preventDefault();
   });
 })();
-function gActive(){ return G && G.d && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); }
-document.addEventListener("copy", function(e){ if (gActive() && G.sel) { gBuf = gText(); e.clipboardData.setData("text/plain", gBuf); e.preventDefault(); } });
-document.addEventListener("cut", function(e){ if (gActive() && G.sel) { gBuf = gText(); e.clipboardData.setData("text/plain", gBuf); e.preventDefault(); gFill(""); } });
-document.addEventListener("paste", function(e){ if (gActive() && G.sel) { e.preventDefault(); gPaste(e.clipboardData.getData("text/plain")); } });
+function gActive(){ return G && G.d && !document.querySelector(".ui-dlg-bg") && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName); }
+document.addEventListener("copy", function(e){ if (gActive() && gAnySel()) { gBuf = G.hsel ? gHText() : gText(); e.clipboardData.setData("text/plain", gBuf); e.preventDefault(); } });
+document.addEventListener("cut", function(e){ if (gActive() && gAnySel()) { gBuf = G.hsel ? gHText() : gText(); e.clipboardData.setData("text/plain", gBuf); e.preventDefault(); gClearAny(); } });
+document.addEventListener("paste", function(e){ if (gActive() && gAnySel()) { e.preventDefault(); gPasteAny(e.clipboardData.getData("text/plain")); } });
 document.addEventListener("mousedown", function(e){ if (!e.target.closest("#attMenu")) gCloseMenu(); }, true);
 document.addEventListener("keydown", function(e){
   if (!G || !(e.ctrlKey || e.metaKey)) return;
   var k = e.key.toLowerCase();
   if (k === "s") { e.preventDefault(); gSave(); }
-  else if (gActive() && (k === "d" || k === "r") && G.sel) { e.preventDefault(); gFillDir(k === "d"); }
-  else if (gActive() && k === "a" && G.students.length) { e.preventDefault(); G.sel = { ar:0, ac:0, r:G.students.length - 1, c:G.columns.length - 1 }; gPaint(true); }
+  else if (gActive() && (k === "d" || k === "r") && gAnySel()) { e.preventDefault(); if (G.hsel) gHFillDir(k === "d"); else gFillDir(k === "d"); }
+  else if (gActive() && k === "a" && G.students.length) { e.preventDefault(); G.hsel = null; G.sel = { ar:0, ac:0, r:G.students.length - 1, c:G.columns.length - 1 }; gPaint(true); }
   else if (gActive() && (k === "z" || k === "y")) { e.preventDefault(); if (k === "y" || e.shiftKey) gHistory(G.redo, G.undo); else gHistory(G.undo, G.redo); }
 });
-window.addEventListener("beforeunload", function(e){ if (G && G.d && gDirtyCount()) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", function(e){ if (!gLeaving && G && G.d && gDirtyCount()) { e.preventDefault(); e.returnValue = ""; } });

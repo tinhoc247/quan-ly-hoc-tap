@@ -1,16 +1,7 @@
 "use strict";
-// Phân công giáo viên (tích chọn trường/lớp)
-qs("btnSaveTeacher").addEventListener("click", function(){
-  if (!state.school || !state.cls) return;
-  apiPost({ action:"appTeacherSave", school:state.school, cls:state.cls, teacher: qs("inpTeacher").value.trim() })
-    .then(function(res){
-      if (res.status !== "ok") { alert("Lỗi: " + res.message); return; }
-      loadClassData(true);
-    });
-});
-
+// Bàn giao lớp (chọn trường từ danh sách, tích lớp của trường)
 // ---------------- Phân công giáo viên (tích chọn trường / lớp) ----------------
-var AS = { schools: [], teachers: [], sel: {}, loaded: false };
+var AS = { schools: [], teachers: [], sel: {}, loaded: false, cur: "" };
 function foldT(s){ return fold(String(s||"").replace(/\s+/g," ")).trim(); }
 function splitT(cell){ return String(cell||"").split(/[,;\/\n]+/).map(foldT).filter(Boolean); }
 function asKey(school, cls){ return school + "|" + cls; }
@@ -25,20 +16,33 @@ function asSyncSel(){
   }); });
 }
 
+// Ô chọn trường (danh sách thả xuống), kèm số lớp đã chọn của từng trường
+function asFillSchools(){
+  var sel = qs("asSchool");
+  if (!AS.schools.some(function(sc){ return sc.name === AS.cur; })) AS.cur = AS.schools.length ? AS.schools[0].name : "";
+  sel.innerHTML = AS.schools.map(function(sc){
+    var n = sc.classes.filter(function(c){ return AS.sel[asKey(sc.name, c.cls)]; }).length;
+    return "<option value=\"" + escapeAttr(sc.name) + "\">" + escapeHtml(sc.name) + (n ? "  ✓ đã chọn " + n + " lớp" : "") + "</option>";
+  }).join("");
+  sel.value = AS.cur;
+}
 function asRender(){
   asHideConfirm();
-  var q = foldT(qs("asSearch").value), box = qs("asTree");
-  var html = "", shown = 0;
-  AS.schools.forEach(function(sc, si){
-    var schoolHit = !q || foldT(sc.name).indexOf(q) > -1;
-    var cls = sc.classes.filter(function(c){ return schoolHit || foldT(c.cls).indexOf(q) > -1; });
-    if (!cls.length) return;
-    shown++;
+  asFillSchools();
+  var box = qs("asTree"), html = "", si = -1, total = 0, nSch = 0;
+  AS.schools.forEach(function(sc, i){
+    var n = sc.classes.filter(function(c){ return AS.sel[asKey(sc.name, c.cls)]; }).length;
+    total += n; if (n) nSch++;
+    if (sc.name === AS.cur) si = i;
+  });
+  qs("asPicked").textContent = total ? "Tổng đã chọn: " + total + " lớp · " + nSch + " trường" : "";
+  if (si > -1) {
+    var sc = AS.schools[si], cls = sc.classes;
     var able = cls.filter(function(c){ return c.canAssign; });
     var on = able.filter(function(c){ return AS.sel[asKey(sc.name, c.cls)]; }).length;
     html += "<div class='as-school'><label class='as-head'><input type='checkbox' data-school='" + si + "'" +
       (on && on === able.length ? " checked" : "") + (able.length ? "" : " disabled") + " data-ind='" + (on && on < able.length ? 1 : 0) + "'/> " +
-      "<span>" + escapeHtml(sc.name) + "</span><span class='cnt'>" + on + "/" + able.length + " lớp</span></label><div class='as-classes'>";
+      "<span>Các lớp của " + escapeHtml(sc.name) + "</span><span class='cnt'>" + on + "/" + able.length + " lớp</span></label><div class='as-classes'>";
     cls.forEach(function(c){
       var k = asKey(sc.name, c.cls), ck = !!AS.sel[k];
       var others = rawOthers(c.teacher);
@@ -48,7 +52,7 @@ function asRender(){
         (others ? " · GV: " + escapeHtml(others) : "") + "</small></span></label>";
     });
     html += "</div></div>";
-  });
+  }
   box.innerHTML = html || "<div class='empty'>" + (AS.loaded ? "Không có trường/lớp nào." : "Đang tải...") + "</div>";
   Array.prototype.forEach.call(box.querySelectorAll("input[data-ind='1']"), function(i){ i.indeterminate = true; });
   Array.prototype.forEach.call(box.querySelectorAll("input[data-k]"), function(i){
@@ -63,7 +67,6 @@ function asRender(){
       var sc = AS.schools[+i.getAttribute("data-school")];
       sc.classes.forEach(function(c){
         if (!c.canAssign) return;
-        if (q && !(foldT(sc.name).indexOf(q) > -1 || foldT(c.cls).indexOf(q) > -1)) return;
         if (i.checked) AS.sel[asKey(sc.name, c.cls)] = true; else delete AS.sel[asKey(sc.name, c.cls)];
       });
       asRender();
@@ -90,27 +93,25 @@ function asLoad(){
   }).catch(function(e){ qs("asTree").innerHTML = "<div class='empty'>Lỗi kết nối: " + escapeHtml(e.message||e) + "</div>"; });
 }
 
-qs("btnAssign").addEventListener("click", function(){
-  qs("asTeacher").value = ""; qs("asSearch").value = ""; qs("asSubOn").checked = false; qs("asSubDates").style.display = "none"; qs("asSubFrom").value = ""; qs("asSubTo").value = ""; qs("asListSearch").value = ""; AS.sel = {}; AS.loaded = false;
+// Mở trang: đặt lại form rồi tải danh sách trường / lớp / giáo viên (main.js gọi sau khi đăng nhập hợp lệ)
+function pageInit(){
+  qs("asTeacher").value = ""; AS.cur = ""; qs("asSubOn").checked = false; qs("asSubDates").style.display = "none"; qs("asSubFrom").value = ""; qs("asSubTo").value = ""; qs("asListSearch").value = ""; AS.sel = {}; AS.loaded = false;
   qs("asListMsg").textContent = ""; qs("asList").innerHTML = "<div class='empty'>Đang tải...</div>";
   asTab("assign");
-  qs("assignBg").style.display = "flex";
   asLoad();
   setTimeout(function(){ qs("asTeacher").focus(); }, 50);
-});
-function closeAssign(){ qs("assignBg").style.display = "none"; if (state.school && state.cls) loadClassData(true); }
-qs("assignClose").onclick = closeAssign;
-qs("assignBg").addEventListener("click", function(e){ if (e.target === qs("assignBg")) closeAssign(); });
+}
 qs("asTeacher").addEventListener("input", function(){ asSyncSel(); asRender(); });
 qs("asTeacher").addEventListener("change", function(){ asSyncSel(); asRender(); });
-qs("asSearch").addEventListener("input", asRender);
+qs("asSchool").addEventListener("change", function(){ AS.cur = this.value; asRender(); });
 function asSetAll(on){
-  var q = foldT(qs("asSearch").value);
-  AS.schools.forEach(function(sc){ sc.classes.forEach(function(c){
-    if (!c.canAssign) return;
-    if (q && !(foldT(sc.name).indexOf(q) > -1 || foldT(c.cls).indexOf(q) > -1)) return;
-    if (on) AS.sel[asKey(sc.name, c.cls)] = true; else delete AS.sel[asKey(sc.name, c.cls)];
-  }); });
+  AS.schools.forEach(function(sc){
+    if (sc.name !== AS.cur) return;
+    sc.classes.forEach(function(c){
+      if (!c.canAssign) return;
+      if (on) AS.sel[asKey(sc.name, c.cls)] = true; else delete AS.sel[asKey(sc.name, c.cls)];
+    });
+  });
   asRender();
 }
 qs("asAll").onclick = function(){ asSetAll(true); };
@@ -123,11 +124,6 @@ function asCanon(t){
   return String(t || "").replace(/\s+/g, " ").trim();
 }
 function asBadName(t){ return /[,;\/]/.test(t); }
-function verGE(v, min){
-  var a = String(v || "").split(".").map(Number), b = min.split(".").map(Number);
-  for (var i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; }
-  return true;
-}
 function asHideConfirm(){ var b = qs("asConfirm"); b.style.display = "none"; b.innerHTML = ""; }
 
 // Lớp đang được tích mà đã có giáo viên KHÁC
@@ -337,31 +333,31 @@ qs("asList").addEventListener("click", function(ev){
   var b = ev.target.closest ? ev.target.closest("button[data-a]") : null;
   if (!b) return;
   var a = b.getAttribute("data-a"), t = b.getAttribute("data-t"), s = b.getAttribute("data-s"), c = b.getAttribute("data-c"), n = b.getAttribute("data-n");
-  var nw;
   if (a === "open") { // sang tab Phân công với giáo viên này
     qs("asTeacher").value = t; asSyncSel(); asRender(); asTab("assign"); return;
   }
   if (a === "del") {
-    if (!confirm("Gỡ giáo viên “" + t + "” khỏi lớp " + c + " (" + s + ")?")) return;
-    asChange({ teacher:t, newTeacher:"", school:s, cls:c }); return;
+    uiConfirm("Gỡ giáo viên “" + t + "” khỏi lớp " + c + " (" + s + ")?", function(){
+      asChange({ teacher:t, newTeacher:"", school:s, cls:c });
+    }); return;
   }
   if (a === "clear") {
-    if (!confirm("Gỡ giáo viên “" + t + "” khỏi TẤT CẢ " + n + " lớp?")) return;
-    asChange({ teacher:t, newTeacher:"" }); return;
+    uiConfirm("Gỡ giáo viên “" + t + "” khỏi TẤT CẢ " + n + " lớp?", function(){
+      asChange({ teacher:t, newTeacher:"" });
+    }); return;
   }
-  if (a === "rename") {
-    nw = prompt("Sửa tên giáo viên “" + t + "” (áp dụng cho " + n + " lớp) thành:", t);
-  } else { // swap
-    nw = prompt("Đổi giáo viên của lớp " + c + " (" + s + ") từ “" + t + "” sang:", t);
-  }
-  if (nw === null) return;
-  nw = asCanon(nw);
-  if (!nw) { qs("asListMsg").textContent = "Tên mới không được để trống (muốn bỏ thì bấm ✕ / Gỡ hết)."; return; }
-  if (asBadName(nw)) { qs("asListMsg").textContent = "Mỗi lần chỉ nhập 1 giáo viên (không dùng dấu , ; /)."; return; }
-  if (nw === t) return;
-  var p = { teacher:t, newTeacher:nw };
-  if (a === "swap") { p.school = s; p.cls = c; }
-  asChange(p);
+  var askMsg = a === "rename" ? "Sửa tên giáo viên “" + t + "” (áp dụng cho " + n + " lớp) thành:"
+                              : "Đổi giáo viên của lớp " + c + " (" + s + ") từ “" + t + "” sang:";
+  uiPrompt(askMsg, t, function(nw){
+    if (nw === null) return;
+    nw = asCanon(nw);
+    if (!nw) { qs("asListMsg").textContent = "Tên mới không được để trống (muốn bỏ thì bấm ✕ / Gỡ hết)."; return; }
+    if (asBadName(nw)) { qs("asListMsg").textContent = "Mỗi lần chỉ nhập 1 giáo viên (không dùng dấu , ; /)."; return; }
+    if (nw === t) return;
+    var p = { teacher:t, newTeacher:nw };
+    if (a === "swap") { p.school = s; p.cls = c; }
+    asChange(p);
+  });
 });
 
 
@@ -383,7 +379,7 @@ qs("asTeacherToggle").addEventListener("click", function(){
 qs("asTeacherNew").addEventListener("click", function(){
   asMenuClose();
   qs("asTeacher").value = ""; asTeacherChanged();
-  qs("asMsg").textContent = "Nhập tên giáo viên mới, rồi tích các lớp và bấm Lưu phân công.";
+  qs("asMsg").textContent = "Nhập tên giáo viên mới, rồi chọn trường, tích các lớp và bấm Xác nhận.";
   qs("asTeacher").focus();
 });
 qs("asTeacherMenu").addEventListener("mousedown", function(e){ e.preventDefault(); }); // giữ focus ở ô nhập
@@ -397,4 +393,3 @@ qs("asTeacher").addEventListener("keydown", function(e){
   else if (e.key === "ArrowDown" && qs("asTeacherMenu").hidden) { e.preventDefault(); asMenuOpen(false); }
 });
 document.addEventListener("mousedown", function(e){ if (!e.target.closest(".as-combo")) asMenuClose(); });
-qs("assignClose").addEventListener("click", asMenuClose);

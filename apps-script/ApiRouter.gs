@@ -1,5 +1,5 @@
 // Giáo viên chỉ được: xem + điểm danh, và chỉ với lớp mình phụ trách.
-var TEACHER_ACTIONS_ = { appSchools: 1, appClasses: 1, appSchoolData: 1, appClassData: 1, appStudentData: 1, appAttendGet: 1, appAttendSave: 1, appGridGet: 1, appGridSave: 1, appHandoverGet: 1, appPing: 1, appSubGet: 1 };
+var TEACHER_ACTIONS_ = { appSchools: 1, appClasses: 1, appSchoolData: 1, appClassData: 1, appStudentData: 1, appAttendGet: 1, appAttendSave: 1, appGridGet: 1, appGridSave: 1, appHandoverGet: 1, appPing: 1, appSubGet: 1, appDocsGet: 1, appNotesGet: 1, appDocsNotesGet: 1, appDobSave: 1 };
 
 function handleAppAction_(e) {
   var p = e && e.parameter ? e.parameter : {};
@@ -14,12 +14,16 @@ function handleAppAction_(e) {
     }
     var role = appRoleOf_(p.ten);
     if (!role) return jsonOut({ status: "error", message: "Tên đăng nhập không có quyền với dữ liệu này." });
+    if (action === "appSessionStart") return jsonOut(appSessionStart_(p.ten)); // cấp phiên mới, đá phiên cũ
+    var sessErr = sessionCheck_(p.ten, p.sess || p.sid);
+    if (sessErr) return jsonOut(sessErr);
+    if (action === "appSessionCheck") return jsonOut({ status: "ok" }); // giao diện hỏi định kỳ để biết có bị đá không
 
     var own = null;
     if (role === "teacher") {
       if (!TEACHER_ACTIONS_[action]) return jsonOut({ status: "error", message: "Giáo viên không có quyền thực hiện thao tác này." });
       own = teacherClassSet_(p.ten);
-      var needCls = (action === "appClassData" || action === "appPing" || action === "appAttendGet" || action === "appAttendSave" || action === "appGridGet" || action === "appGridSave" || action === "appSubGet");
+      var needCls = (action === "appClassData" || action === "appPing" || action === "appAttendGet" || action === "appAttendSave" || action === "appGridGet" || action === "appGridSave" || action === "appSubGet" || action === "appDobSave");
       if (needCls && !own[String(p.school || "").trim() + "|" + normalizeText(p.cls)]) {
         return jsonOut({ status: "error", message: "Bạn không phụ trách lớp này." });
       }
@@ -48,6 +52,9 @@ function handleAppAction_(e) {
     if (action === "appClassData") return jsonOut({ status: "ok", data: appClassData_(p.school || "", p.cls || "") });
     if (action === "appGridGet") return jsonOut({ status: "ok", grid: appGridGet_(String(p.school || "").trim(), String(p.cls || "").trim()) });
     if (action === "appSubGet") return jsonOut(appSubGet_(p.school || "", p.cls || ""));
+    if (action === "appDocsGet") return jsonOut(appDocsGet_(role, p.ten));
+    if (action === "appDocsNotesGet") return jsonOut(appDocsNotesGet_(role, p.ten));
+    if (action === "appNotesGet") return jsonOut(appNotesGet_(role, p.ten)); // quản lý thấy tất cả, giáo viên chỉ ghi chú gửi cho mình // quản lý và giáo viên đều xem được
     if (action === "appAttendGet") {
       var at = appAttendGet_(p.school || "", p.cls || "", p.date || "");
       return jsonOut({ status: "ok", records: at.records, stats: at.stats, sessions: at.sessions });
@@ -80,6 +87,9 @@ function handleAppAction_(e) {
     else if (action === "appAssignSave") wr = appAssignSave_(p);
     else if (action === "appAssignChange") wr = appAssignChange_(p);
     else if (action === "appSubSave") wr = appSubSave_(p);
+    else if (action === "appDocsSave") wr = appDocsSave_(p);
+    else if (action === "appNotesSave") wr = appNotesSave_(p);
+    else if (action === "appDobSave") wr = appDobSave_(p, role); // giáo viên chỉ tới được đây với lớp mình phụ trách
     if (wr) { if (wr.status === "ok") wr.ver = bumpDataVer_(); return jsonOut(wr); } // ghi xong -> tăng số phiên bản dữ liệu
     // Lưu ý: KHÔNG có action nào sửa điểm — điểm chỉ do luồng nhận bài ghi vào.
     return jsonOut({ status: "error", message: "Action không hợp lệ: " + action });

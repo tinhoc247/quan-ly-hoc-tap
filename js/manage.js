@@ -1,18 +1,24 @@
 "use strict";
-// Quản lý học sinh
-// ---------------- Quản lý học sinh ----------------
-qs("btnManage").addEventListener("click", function(){
-  if (!state.school || !state.cls) return;
-  qs("manageClassLabel").textContent = state.school + " — Lớp " + state.cls;
-  qs("fCls").value = state.cls;
-  qs("fId").value = ""; qs("fName").value = ""; qs("fDob").value = "";
-  state.editingId = "";
-  qs("manageMsg").textContent = "";
+// Trang Quản lý học sinh (chỉ Quản lý): thêm / sửa / xóa học sinh của lớp đang chọn
+var manageKey = ""; // "trường|lớp" đang hiện trên form, để không xóa chữ đang gõ khi dữ liệu lớp tự tải lại
+
+// schools.js gọi khi có dữ liệu lớp
+function applyClassData(d){
+  state.data = d;
+  qs("emptyCard").style.display = "none";
+  qs("resultCard").style.display = "block";
+  var key = state.school + "|" + state.cls;
+  if (key !== manageKey) {
+    manageKey = key;
+    qs("manageClassLabel").textContent = state.school + " — Lớp " + state.cls;
+    qs("fCls").value = state.cls;
+    qs("fId").value = ""; qs("fName").value = ""; qs("fDob").value = "";
+    state.editingId = "";
+    qs("manageMsg").textContent = "";
+  }
   renderManageTable();
-  qs("manageBg").style.display = "flex";
-});
-qs("manageClose").onclick = function(){ qs("manageBg").style.display = "none"; loadClassData(true); };
-qs("manageBg").addEventListener("click", function(e){ if (e.target === qs("manageBg")) { qs("manageBg").style.display="none"; loadClassData(true); } });
+}
+function onClassCleared(){ manageKey = ""; }
 
 function renderManageTable(){
   var students = (state.data && state.data.students) || [];
@@ -32,23 +38,19 @@ function renderManageTable(){
       if (!s) return;
       state.editingId = id;
       qs("fId").value = s.id; qs("fName").value = s.name; qs("fDob").value = s.dob || ""; qs("fCls").value = state.cls;
+      qs("fName").focus();
     });
   });
   Array.prototype.forEach.call(qs("manageTable").querySelectorAll("[data-del]"), function(btn){
     btn.addEventListener("click", function(){
       var id = btn.getAttribute("data-del");
-      if (!confirm("Xóa học sinh " + id + " khỏi danh sách?")) return;
-          apiPost({ action:"appStudentDelete", id:id, school:state.school }).then(function(res){
-        if (res.status !== "ok") { alert("Lỗi: " + res.message); return; }
-        refreshAfterManageChange();
+      uiConfirm("Xóa học sinh " + id + " khỏi danh sách?", function(){
+        apiPost({ action:"appStudentDelete", id:id, school:state.school }).then(function(res){
+          if (res.status !== "ok") { uiAlert("Lỗi: " + res.message); return; }
+          loadClassData(true);
+        });
       });
     });
-  });
-}
-
-function refreshAfterManageChange(){
-  apiGet({ action:"appClassData", school:state.school, cls:state.cls }).then(function(res){
-    if (res.status === "ok") { state.data = res.data; if (SD[state.school]) SD[state.school].byClass[state.cls] = res.data; renderManageTable(); refreshTopicFilter(res.data.topics); renderMainTable(); }
   });
 }
 
@@ -62,12 +64,11 @@ qs("btnAddStudent").addEventListener("click", function(){
     name:name, dob: qs("fDob").value.trim(),
     school: state.school, oldSchool: state.school,
     cls: qs("fCls").value.trim() || state.cls,
-    teacher: qs("inpTeacher").value.trim()
+    teacher: (state.data && state.data.teacher) || ""
   }).then(function(res){
     if (res.status !== "ok") { qs("manageMsg").textContent = "Lỗi: " + res.message; return; }
     qs("manageMsg").textContent = "Đã lưu.";
     qs("fId").value=""; qs("fName").value=""; qs("fDob").value=""; state.editingId = "";
-    refreshAfterManageChange();
+    loadClassData(true);
   });
 });
-

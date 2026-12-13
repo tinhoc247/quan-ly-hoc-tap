@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Xem điểm — Hệ thống quản lý học tập</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/table.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/layout.css" />
+<link rel="stylesheet" href="css/chatbot.css" />
+</head>
+<body data-page="scores" data-poll="1">
+<section class="panel score-bar" id="scoreBar" style="display:none">
+  <div class="panel-grid">
+    <div>
+      <label for="selSchool">Trường</label>
+      <select id="selSchool"><option value="">— Chọn trường —</option></select>
+    </div>
+    <div>
+      <label for="selClass">Lớp</label>
+      <select id="selClass" disabled><option value="">— Chọn lớp —</option></select>
+    </div>
+    <div>
+      <label for="selLoai">Loại bài</label>
+      <select id="selLoai">
+        <option value="">Tất cả</option>
+        <option value="Ôn tập">Ôn tập</option>
+        <option value="Kiểm tra">Kiểm tra</option>
+      </select>
+    </div>
+    <div>
+      <label for="selChuDe">Chủ đề</label>
+      <select id="selChuDe"><option value="">Tất cả chủ đề</option></select>
+    </div>
+    <button class="secondary" id="btnResetFilter">Bỏ lọc</button>
+    <span class="hint" id="filterInfo"></span>
+    <div>
+      <label for="inpSearch">Tìm học sinh</label>
+      <input id="inpSearch" placeholder="Tên hoặc mã số" />
+    </div>
+    <div>
+      <label for="selPageSize">Số dòng / trang</label>
+      <select id="selPageSize"><option value="auto">Tự động (vừa màn hình)</option><option value="10" selected>10</option><option value="15">15</option><option value="20">20</option><option value="30">30</option><option value="all">Tất cả</option></select>
+    </div>
+  </div>
+</section>
+
+<main>
+<section class="content">
+  <div class="card" id="resultCard" style="display:none">
+    <div class="scroll tablewrap" id="tableWrap"><table id="resultTable"></table></div>
+    <div class="pager" id="pager"></div>
+  </div>
+
+  <div class="card" id="emptyCard" style="display:none"><div class="empty">Chọn một trường rồi một lớp để xem kết quả.</div></div>
+</section>
+</main>
+
+<div class="modal-bg" id="modalBg" style="display:none">
+  <div class="modal">
+    <button class="close-x" id="modalClose">✕</button>
+    <h2 id="modalTitle">Chi tiết học sinh</h2>
+    <div id="modalBody"></div>
+    <div class="modal-foot"><button type="button" class="secondary exit-btn" data-exit="modalClose">🚪 Thoát</button></div>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/schools.js"></script>
+<script src="js/results.js"></script>
+<script src="js/chatbot.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

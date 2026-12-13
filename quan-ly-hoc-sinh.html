@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quản lý học sinh — Hệ thống quản lý học tập</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/table.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/layout.css" />
+<link rel="stylesheet" href="css/chatbot.css" />
+</head>
+<body data-page="manage" data-mgr="1">
+<section class="panel score-bar" id="scoreBar" style="display:none">
+  <div class="panel-grid">
+    <div>
+      <label for="selSchool">Trường</label>
+      <select id="selSchool"><option value="">— Chọn trường —</option></select>
+    </div>
+    <div>
+      <label for="selClass">Lớp</label>
+      <select id="selClass" disabled><option value="">— Chọn lớp —</option></select>
+    </div>
+  </div>
+</section>
+
+<main>
+<section class="content">
+  <div class="card page-card" id="resultCard" style="display:none">
+    <h2 class="page-title">Quản lý học sinh — <span id="manageClassLabel"></span> <span class="tip" tabindex="0" role="img" aria-label="Chỉ tài khoản quản lý mới thêm/sửa/xóa được học sinh. Không có thao tác nào sửa điểm." data-tip="Chỉ tài khoản quản lý mới thêm/sửa/xóa được học sinh. Không có thao tác nào sửa điểm.">i</span></h2>
+    <div class="form-grid">
+      <div><label for="fId">Mã số HS</label><input id="fId" /></div>
+      <div><label for="fName">Họ tên</label><input id="fName" /></div>
+      <div><label for="fDob">Ngày sinh</label><input id="fDob" placeholder="VD: 18/01/2017" /></div>
+      <div><label for="fCls">Lớp</label><input id="fCls" /></div>
+    </div>
+    <button id="btnAddStudent">➕ Thêm / Cập nhật học sinh</button>
+    <div class="hint" id="manageMsg" style="margin-top:8px"></div>
+    <div class="scroll" style="margin-top:14px"><table id="manageTable"></table></div>
+  </div>
+
+  <div class="card" id="emptyCard" style="display:none"><div class="empty">Chọn một trường rồi một lớp để quản lý học sinh.</div></div>
+</section>
+</main>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/schools.js"></script>
+<script src="js/manage.js"></script>
+<script src="js/chatbot.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

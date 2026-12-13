@@ -44,7 +44,7 @@
   .tablewrap{flex:1;min-height:0;overflow:auto}
   .pager{min-height:48px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px}
   .pager button{padding:5px 12px}
-  tbody td{height:34px;padding:4px 8px}
+  tbody td{height:var(--rh,30px);padding:3px 8px}
   thead th{position:sticky;top:0;z-index:2}
   thead tr:nth-child(2) th{top:var(--h1,32px)}
   thead .sc1,thead .sc2{z-index:4}
@@ -73,3 +73,5 @@
 .nav-live{margin-left:auto;align-self:center;flex-wrap:nowrap}
 .nav-live .hint{white-space:nowrap}
 #btnResetFilter,#btnSaveTeacher{display:none !important}
+
+/* Bảng điểm trải kín khung: chiều cao mỗi hàng do JS tính (--rh) để đủ số dòng/trang lấp đầy khung, không còn khoảng trống phía dưới */

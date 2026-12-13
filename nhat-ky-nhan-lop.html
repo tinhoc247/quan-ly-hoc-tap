@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nhật ký nhận lớp — Hệ thống quản lý học tập</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/table.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/layout.css" />
+<link rel="stylesheet" href="css/handover.css" />
+<link rel="stylesheet" href="css/chatbot.css" />
+</head>
+<body data-page="handover">
+<section class="panel score-bar" id="scoreBar" style="display:none">
+  <div class="panel-grid">
+    <div>
+      <label for="selSchool">Trường</label>
+      <select id="selSchool"><option value="">— Chọn trường —</option></select>
+    </div>
+    <div>
+      <label for="selClass">Lớp</label>
+      <select id="selClass" disabled><option value="">— Chọn lớp —</option></select>
+    </div>
+    <span class="hint">Chọn lớp để ghi nhận nhận / trả lớp, hoặc để trống và xem nhật ký của tất cả lớp.</span>
+  </div>
+</section>
+
+<main>
+<section class="content">
+  <div class="card page-card hv-page">
+      <h2 class="page-title">Nhật ký nhận lớp / trả lớp</h2>
+      <div class="hv-scope"><b id="hvScope"></b><label><input type="checkbox" id="hvAll" /> Xem tất cả lớp</label></div>
+      <div class="hv-form" id="hvForm">
+        <div class="form-grid">
+          <div id="hvTeacherWrap"><label for="hvTeacher">Giáo viên nhận lớp</label><input id="hvTeacher" list="hvTeacherList" placeholder="Họ và tên giáo viên..." autocomplete="off" /><datalist id="hvTeacherList"></datalist></div>
+          <div id="hvTimeWrap"><label for="hvTime">Thời gian <span class="tip" tabindex="0" role="img" aria-label="Để trống = giờ hiện tại (giờ Việt Nam). Muốn ghi bù thì chọn giờ; không được ở tương lai." data-tip="Để trống = giờ hiện tại (giờ Việt Nam). Muốn ghi bù thì chọn giờ; không được ở tương lai.">i</span></label><input id="hvTime" type="datetime-local" /></div>
+          <div><label for="hvNote">Ghi chú (tùy chọn)</label><input id="hvNote" maxlength="300" placeholder="VD: dạy thay, bàn giao sổ..." /></div>
+        </div>
+        <div class="hv-form-bar">
+          <button type="button" id="hvReceive">✅ Nhận lớp</button>
+          <span class="tip" tabindex="0" role="img" aria-label="Bấm ↩ Trả lớp ở dòng “Đang nhận lớp” bên dưới khi kết thúc. Một giáo viên không thể nhận lại lớp khi chưa trả. Chỉ quản lý ghi nhận; giáo viên chỉ xem. Phân công / gỡ / đổi giáo viên ở màn Bàn giao lớp sẽ tự ghi vào đây." data-tip="Bấm ↩ Trả lớp ở dòng “Đang nhận lớp” bên dưới khi kết thúc. Một giáo viên không thể nhận lại lớp khi chưa trả. Chỉ quản lý ghi nhận; giáo viên chỉ xem. Phân công / gỡ / đổi giáo viên ở màn Bàn giao lớp sẽ tự ghi vào đây.">i</span>
+        </div>
+      </div>
+      <div class="hv-tools" id="hvTools" style="display:none">
+        <button type="button" class="secondary" id="hvSync" title="Tạo lượt “đang nhận lớp” cho các giáo viên đã được phân công mà nhật ký chưa có">🔄 Đồng bộ từ bàn giao</button>
+        <button type="button" class="secondary" id="hvDelSel" disabled>🗑 Xóa đã chọn (0)</button>
+        <button type="button" class="secondary hv-danger" id="hvDelAll">🗑 Xóa tất cả</button>
+      </div>
+      <div class="hint" id="hvMsg" style="margin-bottom:8px"></div>
+      <div id="hvRoster"></div>
+      <div id="hvList"></div>
+    </div>
+</section>
+</main>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/schools.js"></script>
+<script src="js/handover.js"></script>
+<script src="js/chatbot.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

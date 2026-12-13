@@ -134,7 +134,64 @@ function appResultsForSchool_(school, rowsIn) {
 
 // Dữ liệu cho 1 lớp: danh sách học sinh (có sẵn, kể cả chưa làm bài nào)
 // + bảng kết quả theo từng chủ đề đã gặp trong lớp đó (đúng bố cục Template.xlsx).
-function appClassData_(school, cls, roster0, rows0, results0) {
+// v1.0.17: bài đã nhận nhưng chưa ghi vào sheet trường (còn nằm trong _INBOX). Chỉ ĐỌC, không đụng luồng nhận bài.
+function appPendingRows_(school) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(INBOX_SHEET);
+  if (!sh || sh.getLastRow() < 1) return [];
+  var last = sh.getLastRow(), n = Math.min(last, 300);
+  var sheetName = sanitizeSheetName(school), out = [];
+  sh.getRange(last - n + 1, 1, n, 4).getValues().forEach(function (r) {
+    var st = String(r[3] || "");
+    if (st === "done" || st === "error") return;
+    try {
+      var p = parseIncoming_(JSON.parse(String(r[2])));
+      if (!p.error && sanitizeSheetName(p.schoolName) === sheetName) out.push(p);
+    } catch (e) {} // dòng hỏng: bỏ qua, processInbox sẽ ghi nhận lỗi
+  });
+  return out;
+}
+
+// Chồng các bài đang chờ lên dữ liệu 1 lớp. Bài đã kịp có trong sheet (rows) thì bỏ qua để không hiện 2 lần.
+function appOverlayPending_(cls, data, rows, pending) {
+  var nCls = normalizeText(cls);
+  function sameRow(r, p) {
+    return normalizeText(r[1]) === normalizeText(p.studentName) && normalizeText(r[3]) === nCls &&
+      normalizeText(r[4]) === normalizeText(p.quizLoai) && normalizeText(r[5]) === normalizeText(p.quizChuDe) &&
+      String(r[6]).trim() === p.score && String(r[10]).trim() === p.startTime;
+  }
+  pending.forEach(function (p) {
+    if (normalizeText(p.className) !== nCls || !p.quizChuDe) return;
+    if (rows.some(function (r) { return sameRow(r, p); })) return;
+    var st = data.students.filter(function (s) {
+      return p.studentId ? s.id === p.studentId : normalizeText(s.name) === normalizeText(p.studentName);
+    })[0];
+    if (!st) {
+      st = { id: p.studentId || ("tam-" + normalizeText(p.studentName)), name: p.studentName, dob: "" };
+      data.students.push(st);
+    }
+    var topic = p.quizLoai ? (p.quizLoai + " - " + p.quizChuDe) : p.quizChuDe;
+    if (data.topics.indexOf(topic) === -1) data.topics.push(topic);
+    var res = {}, old = data.results[st.id] || {};
+    Object.keys(old).forEach(function (k) { res[k] = old[k]; }); // sao chép, không sửa bảng dùng chung
+    var cur = res[topic];
+    var better = !cur || scoreNum_(p.score) > scoreNum_(cur.diemCaoNhat);
+    res[topic] = {
+      diemCaoNhat: better ? p.score : cur.diemCaoNhat,
+      diemMoiNhat: p.score,
+      thoiGianCuoi: p.startTime,
+      soLanLam: "", // chưa tính, có sau khi ghi vào sheet
+      xepLoai: better ? p.classification : cur.xepLoai,
+      ketQua: p.resultText,
+      dangGhi: true
+    };
+    data.results[st.id] = res;
+  });
+  data.topics.sort(function (a, b) { return a.localeCompare(b, "vi"); });
+  return data;
+}
+
+function appClassData_(school, cls, roster0, rows0, results0, pending0) {
+  var pending = pending0 || appPendingRows_(school); // đọc hàng đợi TRƯỚC sheet điểm để không sót bài
   var rows = rows0 || appResultRows_(school);
   var students = (roster0 || appRosterRows_()).filter(function (r) { return r.school === school && r.cls === cls; });
   // Học sinh đã nộp bài nhưng chưa có trong _HOC_SINH -> vẫn hiện (lấy từ sheet kết quả)
@@ -158,23 +215,26 @@ function appClassData_(school, cls, roster0, rows0, results0) {
   });
   var byId = {};
   students.forEach(function (s) { byId[s.id] = results[s.id] || {}; });
-  return {
+  var data = {
     teacher: classTeacherText_(school, cls, rosterTeacher),
     students: students.map(function (s) { return { id: s.id, name: s.name, dob: s.dob }; }),
     topics: Object.keys(topicSet).sort(function (a, b) { return a.localeCompare(b, "vi"); }),
     results: byId
   };
+  return appOverlayPending_(cls, data, rows, pending);
 }
 
 // Một lần gọi trả về cả trường: danh sách lớp + dữ liệu từng lớp (chỉ đọc mỗi sheet 1 lần).
 function appSchoolData_(school) {
+  var pending = appPendingRows_(school);
   var roster = appRosterRows_(), rows = appResultRows_(school), results = appResultsForSchool_(school, rows);
   var set = {};
   roster.forEach(function (r) { if (r.school === school && r.cls) set[r.cls] = true; });
   rows.forEach(function (r) { var cl = String(r[3]).trim(); if (cl) set[cl] = true; });
+  pending.forEach(function (p) { if (p.className) set[p.className] = true; });
   var classes = Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
   var byClass = {};
-  classes.forEach(function (c) { byClass[c] = appClassData_(school, c, roster, rows, results); });
+  classes.forEach(function (c) { byClass[c] = appClassData_(school, c, roster, rows, results, pending); });
   return { classes: classes, byClass: byClass };
 }
 
@@ -234,6 +294,33 @@ function appDeleteStudent_(body) {
   return { status: "ok" };
 }
 
+// v1.0.19: sửa riêng ngày sinh 1 học sinh ngay trong bảng điểm danh (quản lý và giáo viên phụ trách lớp đó).
+// p = { school, cls, id, name, dob }. Giáo viên chỉ sửa được học sinh thuộc lớp mình (đã kiểm tra lớp ở ApiRouter).
+function appDobSave_(p, role) {
+  var school = String(p.school || "").trim(), cls = String(p.cls || "").trim(), id = String(p.id || "").trim();
+  var dob = String(p.dob || "").trim();
+  if (!school || !cls || !id) return { status: "error", message: "Thiếu trường, lớp hoặc mã số HS." };
+  if (dob.length > 20 || (dob && !/^[0-9\/.\- ]+$/.test(dob))) return { status: "error", message: "Ngày sinh chỉ gồm số và dấu / . -  (vd: 25/03/2015)." };
+  var sh = getRosterSheet_(true), last = sh.getLastRow(), rowIdx = -1, rowCls = "";
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school) { rowIdx = i + 2; rowCls = String(vals[i][4]).trim(); break; }
+    }
+  }
+  if (rowIdx > -1) {
+    if (role !== "manager" && normalizeText(rowCls) !== normalizeText(cls)) return { status: "error", message: "Học sinh này không thuộc lớp của bạn." };
+    sh.getRange(rowIdx, 3).setNumberFormat("@").setValue(dob);
+  } else { // học sinh chỉ có trong sheet kết quả, chưa có trong _HOC_SINH -> thêm vào danh sách kèm ngày sinh
+    var name = String(p.name || "").trim();
+    if (!name) return { status: "error", message: "Không tìm thấy học sinh." };
+    var row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, 6).setNumberFormat("@").setValues([[id, name, dob, school, cls, ""]]);
+  }
+  rosterInvalidate_();
+  return { status: "ok" };
+}
+
 // Đặt tên giáo viên phụ trách cho CẢ LỚP (ghi vào mọi học sinh thuộc lớp đó;
 // lớp chưa có học sinh trong _HOC_SINH thì ghi vào sheet _PHAN_CONG).
 function appSaveTeacher_(body) {
@@ -267,6 +354,6 @@ function appPing_(school, cls) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   function rows(name) { var sh = ss.getSheetByName(name); return sh ? sh.getLastRow() : 0; }
   var sc = String(school || "").trim();
-  var sig = [rows(sanitizeSheetName(sc)), rows(ROSTER_SHEET), rows(ASSIGN_SHEET), dataVer_()].join(".");
+  var sig = [rows(sanitizeSheetName(sc)), rows(ROSTER_SHEET), rows(ASSIGN_SHEET), dataVer_(), rows(INBOX_SHEET)].join(".");
   return { status: "ok", sig: sig };
 }
