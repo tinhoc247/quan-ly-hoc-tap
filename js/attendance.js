@@ -124,7 +124,7 @@ function gGvFor(date){
 function gGvDefault(date){ return gGvFor(date) || AUTH.ten; }
 // Đồng bộ tên GV theo ngày cho mọi tiết đã có ngày (ghi cả vào bản gốc nên không tính là "thay đổi chưa lưu"; tên được lưu cùng lần lưu kế tiếp của tiết đó)
 function gSyncGv(){
-  if (!G || !G.d) return;
+  if (!G || !G.d || isManager()) return; // quản lý tự quyết tên GV từng tiết (sửa tay), không bị tự động ghi đè
   Object.keys(G.d.sess).forEach(function(t){
     var s = G.d.sess[t]; if (!s.ngay) return;
     var w = gGvFor(s.ngay);
@@ -181,7 +181,7 @@ function gRender(fresh){
       if (i === 0) h += "<th class='gt'" + a + " title='Bấm: chọn cả cột · Chuột phải: chèn / xóa cột'>" + t + "</th>";
       else if (i === 1) h += "<th" + a + ">" + (p ? p.thu : "") + "</th>";
       else if (i === 2) h += "<th class='gdate'" + a + ">" + (p ? p.dm : "chọn") + "</th>";
-      else if (i === 3) { var isSub = gSubOn(s.ngay).some(function(q){ return fold(q.teacher) === fold(s.gv); }); h += "<th class='ggv" + (isSub ? " sub" : "") + "'" + a + " title='" + (isSub ? "Giáo viên dạy thay. " : "") + "Tự động cập nhật theo ngày"  + "'>" + escapeHtml(s.gv) + "</th>"; }
+      else if (i === 3) { var isSub = gSubOn(s.ngay).some(function(q){ return fold(q.teacher) === fold(s.gv); }); h += "<th class='ggv" + (isSub ? " sub" : "") + "'" + a + " title='" + (isSub ? "Giáo viên dạy thay. " : "") + (mgr ? "Quản lý: bấm đúp để sửa tay tên giáo viên" : "Tự động cập nhật theo ngày") + "'>" + escapeHtml(s.gv) + "</th>"; }
       else if (i === 4) h += "<th class='gbai'" + a + (mgr ? " tabindex='-1' title='Bấm đúp để sửa · Kéo, sao chép như Excel'" : "") + ">" + escapeHtml(s.bai) + "</th>";
       else h += "<th class='gdone" + (s.done ? " on" : "") + "'><input type='checkbox'" + a + (s.done ? " checked" : "") + "/><button class='gfill'" + a + " title='Điền x cho ô còn trống'>x</button></th>";
     });
@@ -192,7 +192,7 @@ function gRender(fresh){
   cols.forEach(function(c){ h += c.k === "col" ? "<th class='gcol' data-col='" + c.id + "' title='Bấm để đổi tên / xóa cột'>" + escapeHtml(c.name) + " ▾</th>" : "<th>" + (c.k === "note" ? c.name : "") + "</th>"; });
   h += "</tr></thead><tbody>";
   G.students.forEach(function(s, r){
-    h += "<tr><td class='stk c1'>" + escapeHtml(s.id) + "</td><td class='stk c2'>" + escapeHtml(s.name) + "</td><td class='dob' data-r='" + r + "' title='Bấm để sửa ngày sinh'>" + escapeHtml(s.dob || "") + "</td>";
+    h += "<tr><td class='stk c1'>" + escapeHtml(s.id) + "</td><td class='stk c2 sname' data-r='" + r + "'" + (mgr ? " title='Quản lý: bấm đúp để sửa họ tên · Chuột phải: sửa / xóa học sinh'" : "") + ">" + escapeHtml(s.name) + "</td><td class='dob' data-r='" + r + "' title='Bấm để sửa ngày sinh'>" + escapeHtml(s.dob || "") + "</td>";
     cols.forEach(function(c, i){ var v = gGet(r, i); h += "<td tabindex='-1' class='cell " + (c.k === "t" ? "ac " + gClass(v) + (gMine(gSess(c.t).ngay) ? "" : " lock") : "txt") + "' data-r='" + r + "' data-c='" + i + "'>" + escapeHtml(v) + "</td>"; });
     h += "</tr>";
   });

@@ -33,17 +33,20 @@ function netErr(e, action, link){
   if (e && e.name === "AbortError") return new Error("Apps Script trả lời quá lâu (quá thời gian chờ). Hãy thử lại sau vài giây." + det);
   return new Error("Không kết nối được tới Apps Script (mạng chập chờn hoặc Apps Script đang bận / lỗi). Hãy thử lại sau vài giây." + det);
 }
-function scriptCall(link, ten, params, ms){
+// opts.bg: lệnh chạy nền, KHÔNG giữ màn hình "Đang tải..."; opts.noRetry: không tự thử lại (dò đăng nhập: link chết đỡ chờ gấp đôi)
+function scriptCall(link, ten, params, ms, opts){
+  opts = opts || {};
   var body = new URLSearchParams(params); body.set("ten", ten);
-  if (!PL.done) PL.pending++;
-  var plEnd = function(){ if (!PL.done) { PL.pending--; PL.check(); } };
+  var counted = !opts.bg && !PL.done;
+  if (counted) PL.pending++;
+  var plEnd = function(){ if (counted && !PL.done) { PL.pending--; PL.check(); } };
   function once(){
     var ctrl = new AbortController(), tm = setTimeout(function(){ ctrl.abort(); }, ms || 30000);
     return fetch(link, { method:"POST", body: body, signal: ctrl.signal })
       .then(function(r){ return r.json(); })
       .then(function(j){ clearTimeout(tm); return j; }, function(e){ clearTimeout(tm); throw e; });
   }
-  var canRetry = API_READ_RE.test(String(params && params.action || ""));
+  var canRetry = !opts.noRetry && API_READ_RE.test(String(params && params.action || ""));
   return once().catch(function(e){
     if (!canRetry) throw e;
     return new Promise(function(ok){ setTimeout(ok, 900); }).then(once);

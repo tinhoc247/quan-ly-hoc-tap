@@ -251,3 +251,95 @@ function onSchoolsLoaded(){
   if (a && a.className && /cell-edit/.test(a.className)) return; // đang gõ trong ô: không vẽ lại
   gRender();
 }
+
+
+// ================= 4) Quản lý toàn quyền dữ liệu: sửa tay HỌ TÊN GV, sửa họ tên / xóa học sinh ngay trong bảng =================
+function gGvEdit(th){
+  var t = +th.dataset.t, old = gSess(t).gv || "", done = false, inp = document.createElement("input");
+  inp.className = "cell-edit"; inp.value = old; inp.maxLength = 100; inp.placeholder = "Họ tên GV";
+  th.textContent = ""; th.appendChild(inp); inp.focus(); inp.select();
+  function end(save){
+    if (done) return; done = true;
+    var v = inp.value.trim().slice(0, 100);
+    if (save && v !== old) gDo(function(){ gEditSess(t).gv = v; });
+    if (th.isConnected) th.textContent = gSess(t).gv || "";
+  }
+  inp.addEventListener("blur", function(){ end(true); });
+  inp.addEventListener("keydown", function(e){
+    e.stopPropagation();
+    if (e.isComposing) return;
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); end(true); }
+    else if (e.key === "Escape") { e.preventDefault(); end(false); }
+  });
+}
+function gNameTd(r){ return qs("attTable").querySelector("td.sname[data-r='" + r + "']"); }
+function gNameEdit(td){
+  var r = +td.dataset.r, s = G.students[r]; if (!s) return;
+  var old = s.name || "", done = false, inp = document.createElement("input");
+  inp.className = "cell-edit"; inp.value = old; inp.maxLength = 100;
+  td.textContent = ""; td.appendChild(inp); inp.focus(); inp.select();
+  function end(save){
+    if (done) return; done = true;
+    var v = inp.value.replace(/\s+/g, " ").trim();
+    if (td.isConnected) td.textContent = save && v ? v : old;
+    if (save && v && v !== old) gNameSave(r, v, old);
+  }
+  inp.addEventListener("blur", function(){ end(true); });
+  inp.addEventListener("keydown", function(e){
+    e.stopPropagation();
+    if (e.isComposing) return;
+    if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); end(true); }
+    else if (e.key === "Escape") { e.preventDefault(); end(false); }
+  });
+}
+function gNameSave(r, v, old){
+  var g = G, s = g.students[r], id = s.id;
+  function put(val){
+    s.name = val;
+    try { var o = SD[g.school] && SD[g.school].byClass && SD[g.school].byClass[g.cls]; if (o && o.students) o.students.forEach(function(x){ if (x.id === id) x.name = val; }); } catch (e) {}
+    if (G === g) { var td = gNameTd(r); if (td && !td.querySelector("input")) td.textContent = val; }
+  }
+  put(v); gSay("Đang lưu họ tên…");
+  apiPost({ action:"appStudentSave", id:id, oldId:id, name:v, dob:s.dob || "", school:g.school, oldSchool:g.school, cls:g.cls, teacher:(g.cd && g.cd.teacher) || "" }).then(function(res){
+    if (!res || res.status !== "ok") { put(old); if (G === g) gSay(""); uiAlert("Lỗi: " + ((res && res.message) || "không lưu được")); return; }
+    if (G === g) gSay("Đã lưu họ tên: " + v + ".");
+  }).catch(function(e){ put(old); if (G === g) gSay(""); uiAlert("Không gọi được API: " + (e.message || e)); });
+}
+// Xóa học sinh khỏi lớp (danh sách học sinh) và dọn luôn dữ liệu điểm danh của em đó (được ghi ở lần Lưu kế tiếp, Ctrl+Z hoàn tác được phần này)
+function gStudentDelete(r){
+  var g = G, s = g.students[r]; if (!s) return;
+  uiConfirm("Xóa học sinh “" + s.name + "” (" + s.id + ") khỏi lớp " + g.cls + "? Dữ liệu điểm danh của em cũng bị xóa. Việc xóa học sinh không hoàn tác được.", function(){
+    if (G !== g) return;
+    gSay("Đang xóa học sinh…");
+    apiPost({ action:"appStudentDelete", id:s.id, school:g.school }).then(function(res){
+      if (!res || res.status !== "ok") { if (G === g) gSay(""); uiAlert("Lỗi: " + ((res && res.message) || "không xóa được")); return; }
+      var id = s.id;
+      function drop(list){ if (!list) return; for (var i = list.length - 1; i >= 0; i--) if (list[i].id === id) list.splice(i, 1); }
+      drop(g.students);
+      try { var o = SD[g.school] && SD[g.school].byClass && SD[g.school].byClass[g.cls]; if (o) drop(o.students); } catch (e) {}
+      if (G === g) {
+        g.sel = null; g.hsel = null;
+        gDo(function(){ delete g.d.cells[id]; delete g.d.notes[id]; delete g.d.extra[id]; }); // lệch với bản đã lưu -> Lưu sẽ dọn dữ liệu điểm danh trên Google Sheet
+        gRender(); gSay("Đã xóa " + s.name + " khỏi lớp.");
+      }
+      if (typeof loadClassData === "function") loadClassData(true);
+    }).catch(function(e){ if (G === g) gSay(""); uiAlert("Không gọi được API: " + (e.message || e)); });
+  });
+}
+(function(){
+  var tb = qs("attTable");
+  tb.addEventListener("dblclick", function(e){
+    if (!G || !G.d || !isManager()) return;
+    var th = e.target.closest ? e.target.closest("th.ggv") : null;
+    if (th && !th.querySelector("input")) { gGvEdit(th); return; }
+    var td = e.target.closest ? e.target.closest("td.sname") : null;
+    if (td && !td.querySelector("input")) gNameEdit(td);
+  });
+  tb.addEventListener("contextmenu", function(e){
+    if (!G || !G.d || !isManager()) return;
+    var td = e.target.closest ? e.target.closest("td.sname") : null; if (!td) return;
+    e.preventDefault();
+    var r = +td.dataset.r;
+    gMenu(e.clientX, e.clientY, [["Sửa họ tên", function(){ var t = gNameTd(r); if (t) gNameEdit(t); }], ["Xóa học sinh khỏi lớp", function(){ gStudentDelete(r); }]]);
+  });
+})();

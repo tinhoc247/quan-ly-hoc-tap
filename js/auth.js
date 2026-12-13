@@ -37,7 +37,7 @@ function refreshWorkspaces(force){
   return readUsers().then(function(users){
     var links = {}, uniq = users.filter(function(u){ if (links[u.link]) return false; links[u.link] = true; return true; });
     return Promise.all(uniq.map(function(u){
-      return scriptCall(u.link, ten, { action:"appWhoAmI" }, 15000).then(function(r){
+      return scriptCall(u.link, ten, { action:"appWhoAmI" }, 15000, { bg:true }).then(function(r){
         if (r && r.status === "ok" && r.role) return { label: u.ten + (u.team ? " - " + u.team : ""), link: u.link, role: r.role, ver: r.version || "cũ" };
         return { link: u.link, none: true, ok: !!(r && r.status === "ok") };
       }).catch(function(){ return { link: u.link, none: true, ok: false }; }); // lỗi mạng: KHÔNG coi là mất quyền
@@ -52,7 +52,7 @@ function refreshWorkspaces(force){
     var removed = AUTH.workspaces.length - keep.length;
     if (!added.length && !removed) return { added: [], removed: 0 };
     return Promise.all(added.map(function(w){
-      return scriptCall(w.link, ten, { action:"appSessionStart" }, 15000).then(function(r){ if (r && r.status === "ok" && r.sid) w.sid = r.sid; }).catch(function(){});
+      return scriptCall(w.link, ten, { action:"appSessionStart" }, 15000, { bg:true }).then(function(r){ if (r && r.status === "ok" && r.sid) w.sid = r.sid; }).catch(function(){});
     })).then(function(){
       loadAuth(); if (!AUTH) return { added: [], removed: 0 };
       var cur = curWs() && curWs().link;
