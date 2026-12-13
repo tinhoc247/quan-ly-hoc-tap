@@ -1,0 +1,38 @@
+/* Icon SVG toàn hệ thống (xem js/icons.js) */
+.ic{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.22em;flex:none;pointer-events:none}
+.ic-loader-circle{animation:icSpin 1s linear infinite}
+@keyframes icSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ic-loader-circle{animation:none}}
+
+/* Logo trên thanh tiêu đề */
+.topbar .brand{align-items:center}
+.topbar h1{display:flex;align-items:center;gap:4px;line-height:30px}
+.topbar h1 .ic{width:30px;height:30px;padding:6px;border-radius:9px;background:#fff;color:var(--blue-dark)}
+
+/* Menu: mỗi mục một ô icon có màu riêng để nhận ra nhanh */
+.navbar .nav-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px 5px 6px;border-radius:10px;background:#fff;border:1px solid var(--border);color:var(--text);font-weight:600;text-decoration:none}
+.navbar .nav-btn .ic{width:28px;height:28px;padding:5px;border-radius:7px;color:var(--tone,#2f6fed);background:var(--tint,#eaf1fe)}
+.navbar .nav-btn:hover{border-color:var(--tone,#2f6fed)}
+.navbar .nav-btn.active{background:var(--blue);border-color:var(--blue);color:#fff}
+.navbar .nav-btn.active .ic{background:#fff;color:var(--tone,#2f6fed)}
+.nav-btn[href="ban-giao-lop.html"]{--tone:#6d45d9;--tint:#f0ebfd}
+.nav-btn[href="quan-ly-hoc-sinh.html"]{--tone:#1f5fd6;--tint:#e8f0fd}
+.nav-btn[href="diem-danh.html"]{--tone:#0b7a63;--tint:#e3f5f0}
+.nav-btn[href="nhat-ky-nhan-lop.html"]{--tone:#a85b00;--tint:#fdf1df}
+.nav-btn[href="tai-lieu.html"]{--tone:#b8326b;--tint:#fceaf2}
+.nav-btn[href="ket-qua.html"]{--tone:#0a6f95;--tint:#e3f3f9}
+
+/* Tiêu đề trang */
+.page-title .ic{width:32px;height:32px;padding:6px;margin-right:4px;border-radius:9px;background:#e8f0fd;color:var(--blue-dark);vertical-align:middle}
+
+/* Nút trợ giúp + đóng */
+.ch-launcher .ic{width:26px;height:26px;vertical-align:middle}
+.close-x .ic{width:20px;height:20px}
+
+/* Dấu chú thích (i) */
+.tip{font:700 11.5px/1 system-ui,-apple-system,"Segoe UI",sans-serif;background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+
+@media(max-width:520px){
+  .topbar .brand{flex-wrap:wrap;row-gap:0}
+  .topbar h1{line-height:1.3}
+}

@@ -1,5 +1,5 @@
 /* Bảng kết quả, cột cố định, bộ lọc */
-  table{border-collapse:collapse;width:100%;font-size:14px}
+  table{border-collapse:collapse;width:auto;max-width:none;font-size:14px}
   th,td{border:1px solid var(--border);padding:6px 8px;text-align:center;white-space:nowrap}
   th{background:#eef2fb;font-weight:700}
   td.name{text-align:left;white-space:nowrap;cursor:pointer;color:var(--blue-dark);font-weight:600}

@@ -75,3 +75,25 @@
 #btnResetFilter,#btnSaveTeacher{display:none !important}
 
 /* Bảng điểm trải kín khung: chiều cao mỗi hàng do JS tính (--rh) để đủ số dòng/trang lấp đầy khung, không còn khoảng trống phía dưới */
+
+/* Thẻ nội dung không bị ép co (trước đây #resultCard flex:1 làm thẻ ở trang Quản lý HS thấp hơn bảng, hàng tràn ra ngoài khung) */
+.content>.card{flex:none}
+.content>.page-card#resultCard{flex:none;min-height:auto}
+.content>#resultCard.card:not(.page-card){flex:1;min-height:0}
+
+/* Bảng danh sách: cột vừa với dữ liệu, không kéo giãn thừa */
+#manageTable th,#manageTable td,#impTable th,#impTable td{padding:6px 16px}
+#manageTable td:last-child{white-space:nowrap;padding:4px 10px}
+#manageTable td:last-child button,#impTable td button{padding:4px 12px}
+#manageTable .muted,#impTable .muted{text-align:center}
+/* Bảng canh giữa trong khung, nền giãn thoáng vừa phải */
+.scroll>table,.att-scroll>table,.tablewrap>table{margin:0 auto}
+.scroll>table,.tablewrap>table,.hv-table{width:100%}
+#manageTable th,#manageTable td,#impTable th,#impTable td{padding:8px 22px}
+#manageTable td:last-child{padding:5px 14px}
+#stuTableWrap table{margin:0 auto}
+#manageTable td:nth-child(2),#impTable td:nth-child(3){text-align:left!important;padding-left:24px}
+.content>.page-card{max-width:none}
+
+/* Trang Quản lý học sinh: bảng co giãn vừa dữ liệu, nằm giữa khung (tên canh trái, cột khác canh giữa) */
+#manageTable,#impTable{width:auto;min-width:min(100%,520px);margin:0 auto}

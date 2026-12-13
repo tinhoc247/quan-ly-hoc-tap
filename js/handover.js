@@ -164,7 +164,7 @@ function hvRender(){
       h += "<tr class='hv-edit'>" + (mgr ? "<td></td>" : "") + cls + "<td>" + escapeHtml(r.teacher) + "</td><td>" + escapeHtml(r.by || "—") + "</td>" +
         "<td><input type='datetime-local' id='hvEIn' value='" + escapeAttr(hvLocal(r.inT)) + "' /></td>" +
         "<td><input type='datetime-local' id='hvEOut' value='" + escapeAttr(hvLocal(r.outT)) + "' /></td>" +
-        "<td>" + tipHtml("Để trống giờ trả = đang nhận lớp", "up") + "</td><td><input id='hvENote' value='" + escapeAttr(r.note) + "' maxlength='300' /></td>" +
+        "<td>" + tipHtml("Để trống giờ trả = đang nhận lớp", "up") + "</td><td class='hv-note'><input id='hvENote' value='" + escapeAttr(r.note) + "' maxlength='300' /></td>" +
         "<td class='hv-act'><button type='button' data-a='save' data-id='" + id + "'>Lưu</button> <button type='button' class='secondary' data-a='cancel'>Hủy</button></td></tr>";
       return;
     }
@@ -176,7 +176,7 @@ function hvRender(){
       "<button type='button' class='secondary' data-a='del' data-id='" + id + "' title='Xóa lượt này'>✕</button>";
     h += "<tr>" + (mgr ? "<td class='hv-chk'><input type='checkbox' data-sel='" + id + "' " + (HV.sel[r.id] ? "checked" : "") + " /></td>" : "") + cls + "<td>" + escapeHtml(r.teacher) + "</td><td>" + escapeHtml(r.by || "—") + "</td><td>" + escapeHtml(hvDay(r.inT)) + "</td>" +
       "<td>" + (isOpen ? "<span class='hv-open'>Đang nhận lớp</span>" : escapeHtml(hvDay(r.outT))) + "</td>" +
-      "<td>" + escapeHtml(dur) + "</td><td>" + escapeHtml(r.note) + "</td><td class='hv-act'>" + act + "</td></tr>";
+      "<td>" + escapeHtml(dur) + "</td><td class='hv-note'>" + escapeHtml(r.note) + "</td><td class='hv-act'>" + act + "</td></tr>";
   });
   qs("hvList").innerHTML = h + "</tbody></table></div><div class='hint' style='margin-top:8px'>" + HV.rows.length + " lượt · " + open + " đang nhận lớp.</div>";
 }

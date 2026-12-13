@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/components.css" />
 <link rel="stylesheet" href="css/layout.css" />
 <link rel="stylesheet" href="css/chatbot.css" />
+<link rel="stylesheet" href="css/icons.css" />
 </head>
 <body data-page="manage" data-mgr="1">
 <section class="panel score-bar" id="scoreBar" style="display:none">
@@ -26,6 +27,25 @@
 
 <main>
 <section class="content">
+  <div class="card page-card" id="importCard">
+    <h2 class="page-title">📥 Nhập danh sách học sinh từ Excel <span class="tip" tabindex="0" role="img" aria-label="Chỉ Quản lý. Chỉ thêm / cập nhật học sinh, không xóa ai và không đụng tới điểm." data-tip="Chỉ Quản lý. Chỉ thêm / cập nhật học sinh, không xóa ai và không đụng tới điểm. Có thể nhập nhiều trường, nhiều lớp trong cùng một file.">i</span></h2>
+    <div class="imp-steps">
+      <div class="imp-step"><span class="imp-n">1</span><div><b>Tải file mẫu</b> rồi điền danh sách (mỗi dòng một học sinh).<br><button type="button" class="secondary" id="btnTemplate">⬇ Tải file mẫu (.xlsx)</button></div></div>
+      <div class="imp-step"><span class="imp-n">2</span><div><b>Chọn file đã điền</b> (.xlsx hoặc .csv) — hoặc kéo thả vào khung này.<br><input type="file" id="impFile" accept=".xlsx,.xlsm,.csv,.txt" hidden /><button type="button" class="secondary" id="btnPickFile">📂 Chọn file…</button> <span class="hint" id="impFileName"></span></div></div>
+      <div class="imp-step"><span class="imp-n">3</span><div><b>Xem trước</b> kết quả kiểm tra rồi bấm <b>Xác nhận nhập</b>.</div></div>
+    </div>
+    <div id="impBox" style="display:none">
+      <div class="imp-mode"><b>Học sinh đã có (trùng Mã số HS + Trường):</b>
+        <label class="imp-r"><input type="radio" name="impMode" value="update" checked /> Cập nhật thông tin</label>
+        <label class="imp-r"><input type="radio" name="impMode" value="skip" /> Bỏ qua, giữ nguyên</label></div>
+      <div id="impSummary"></div>
+      <div class="scroll imp-scroll"><table id="impTable"></table></div>
+      <div class="hint" id="impMore"></div>
+      <div class="imp-actions"><button type="button" id="btnImport" disabled>Xác nhận nhập</button> <button type="button" class="secondary" id="btnImpCancel">Hủy</button></div>
+    </div>
+    <div class="hint imp-msg" id="impMsg" role="status"></div>
+  </div>
+
   <div class="card page-card" id="resultCard" style="display:none">
     <h2 class="page-title">Quản lý học sinh — <span id="manageClassLabel"></span> <span class="tip" tabindex="0" role="img" aria-label="Chỉ tài khoản quản lý mới thêm/sửa/xóa được học sinh. Không có thao tác nào sửa điểm." data-tip="Chỉ tài khoản quản lý mới thêm/sửa/xóa được học sinh. Không có thao tác nào sửa điểm.">i</span></h2>
     <div class="form-grid">
@@ -43,13 +63,16 @@
 </section>
 </main>
 
+<script src="js/icons.js"></script>
 <script src="js/config.js"></script>
 <script src="js/util.js"></script>
 <script src="js/api.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/shell.js"></script>
 <script src="js/schools.js"></script>
+<script src="js/xlsx-lite.js"></script>
 <script src="js/manage.js"></script>
+<script src="js/manage-import.js"></script>
 <script src="js/chatbot.js"></script>
 <script src="js/main.js"></script>
 </body>

@@ -6,7 +6,7 @@
   .hv-form{border:1px solid var(--border);border-radius:10px;background:#f7f9fe;padding:10px 12px;margin-bottom:12px}
   .hv-form .form-grid{margin-bottom:10px}
   .hv-form-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  .hv-table{width:100%;border-collapse:collapse;font-size:13.5px}
+  .hv-table{width:100%;max-width:100%;border-collapse:collapse;font-size:13.5px}
   .hv-table th,.hv-table td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:middle}
   .hv-table th{background:#eef2fb;font-weight:700;white-space:nowrap}
   .hv-table td input{width:100%;min-width:130px}
@@ -30,3 +30,15 @@
 .hv-table td.hv-chk+td{white-space:nowrap}
 .hv-page .scroll{overflow-x:visible}
 .hv-table .hv-edit td input{min-width:150px}
+
+/* Cột ghi chú tự xuống dòng, các cột khác vừa nội dung */
+.hv-table td.hv-note{white-space:normal;min-width:140px;max-width:320px}
+.hv-table th,.hv-table td{padding:7px 12px}
+.hv-table .hv-chk{padding:7px 6px}
+
+/* Canh giữa, nền giãn thoáng; bảng rộng thì cuộn ngang trong khung thay vì tràn ra ngoài */
+.hv-page .scroll{overflow-x:auto}
+.hv-table th,.hv-table td{padding:10px 18px;text-align:center}
+.hv-table td.hv-note{text-align:center}
+.hv-table .hv-chk{padding:10px 8px}
+.hv-table .hv-edit td input{text-align:center}

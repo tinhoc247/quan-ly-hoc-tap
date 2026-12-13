@@ -83,6 +83,7 @@ function handleAppAction_(e) {
     var wr = null;
     if (action === "appStudentSave") wr = appSaveStudent_(p);
     else if (action === "appStudentDelete") wr = appDeleteStudent_(p);
+    else if (action === "appStudentImport") wr = appStudentImport_(p); // nhập danh sách học sinh từ file Excel (chỉ quản lý)
     else if (action === "appTeacherSave") wr = appSaveTeacher_(p);
     else if (action === "appAssignSave") wr = appAssignSave_(p);
     else if (action === "appAssignChange") wr = appAssignChange_(p);

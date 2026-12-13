@@ -16,7 +16,7 @@ document.body.classList.add("pg-" + PAGE.id);
   var nav = NAV_PAGES.map(function(p){
     return "<a class='nav-btn" + (p.id === PAGE.id ? " active' aria-current='page" : "") + "' href='" + p.href + "' data-nav" + (p.mgr ? " data-mgr" : "") + ">" + p.label + "</a>";
   }).join("");
-  var live = PAGE.id === "scores" ? "<div class='res-head nav-live' id='liveBox' style='display:none'><span class='badge-live' id='liveBadge'><span class='dot'></span> Đang tự động cập nhật</span><span class='hint' id='updatedAt'></span></div>" : "";
+  var live = PAGE.id === "scores" ? "<div class='res-head nav-live' id='liveBox' style='display:none'><button type='button' id='btnRefresh' class='secondary' title='Tải lại bảng điểm để xem bài học sinh vừa nộp'>↻ Cập nhật</button><span class='hint' id='updatedAt'></span></div>" : "";
   document.body.insertAdjacentHTML("afterbegin",
     "<header class='topbar'><div class='brand'><h1>📊 Hệ thống quản lý học tập</h1><span class='ver' id='verTag' title='Phiên bản giao diện web · phiên bản Code.gs (Apps Script)'></span></div>" +
     "<div class='who' id='connectedBar' style='display:none'><span class='hello'>Xin chào! <b id='connectedAs'></b> <span class='role-tag' id='roleTag'></span></span>" +

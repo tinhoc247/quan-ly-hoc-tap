@@ -132,3 +132,20 @@ body.pg-docs .doc-main{flex:1 1 140px}
 body.pg-docs.dn-no-docs .content,body.pg-docs.dn-no-notes .content{grid-template-columns:minmax(0,1fr)}
 body.pg-docs.dn-no-docs .content>.docs-page:not(.notes-page){display:none}
 body.pg-docs.dn-no-notes .content>.notes-page{display:none}
+
+/* Nhập danh sách học sinh từ Excel (trang Quản lý học sinh) */
+#importCard{margin-bottom:16px;flex:none}
+#importCard.imp-drop{outline:3px dashed var(--blue);outline-offset:-6px;background:#f4f8ff}
+.imp-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:6px}
+.imp-step{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:#fafbff;line-height:1.7}
+.imp-step button{margin-top:4px}
+.imp-n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-size:13px;margin-top:2px}
+.imp-mode{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:12px 0 8px}
+.imp-r{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:14px;color:var(--text);font-weight:500;cursor:pointer}
+.imp-r input{min-width:0;width:auto;margin:0}
+.imp-chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12.5px;margin:0 6px 4px 0}
+.imp-warn{margin-top:6px;padding:7px 10px;border-radius:8px;background:#fff8e1;color:#7a5200;font-size:13px}
+.imp-scroll{max-height:340px;overflow:auto;margin-top:10px}
+.imp-actions{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.imp-actions button:disabled{opacity:.5;cursor:not-allowed}
+.imp-msg{margin-top:8px;font-size:13px}

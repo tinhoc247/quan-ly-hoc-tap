@@ -127,7 +127,7 @@ function loadClassData(silent){
   var school = state.school, cls = state.cls;
   if (!school || !cls) return;
   state.busy = true; state.lastFull = Date.now();
-  apiGet({ action:"appClassData", school:school, cls:cls }).then(function(res){
+  return apiGet({ action:"appClassData", school:school, cls:cls }).then(function(res){
     if (state.school !== school || state.cls !== cls) return;
     if (res.status !== "ok") { if (!silent) uiAlert("Lỗi tải dữ liệu lớp: " + res.message); return; }
     if (SD[school]) SD[school].byClass[cls] = res.data;
@@ -158,7 +158,8 @@ function pollTick(){
 }
 function startPolling(){
   stopPolling();
-  if (!PAGE.poll) return; // chỉ trang Xem điểm tự cập nhật
+  return; // v1.0.66: không tự cập nhật nền nữa (giảm lượt gọi Apps Script); người dùng bấm nút "Cập nhật" khi cần
+  if (!PAGE.poll) return;
   state.pingSig = ""; state.noPing = false;
   state.timer = setInterval(pollTick, PING_MS);
 }

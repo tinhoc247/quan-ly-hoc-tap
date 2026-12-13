@@ -294,6 +294,105 @@ function appDeleteStudent_(body) {
   return { status: "ok" };
 }
 
+// v1.0.25: NHẬP DANH SÁCH HỌC SINH TỪ FILE EXCEL (chỉ quản lý). Giao diện đọc file .xlsx / .csv rồi gửi các dòng lên đây.
+// p = { rows: JSON [{line, id, name, dob, school, cls}], mode: "update" | "skip", dry: "1" }
+//   - Khóa học sinh = Mã số HS + Trường (giống appSaveStudent_). Trùng khóa: mode "update" cập nhật tên / ngày sinh / lớp
+//     (ngày sinh để trống thì GIỮ ngày sinh cũ), mode "skip" bỏ qua.
+//   - dry = "1": chỉ kiểm tra và báo kết quả từng dòng, KHÔNG ghi (để xem trước).
+//   - Học sinh mới vào lớp đã có giáo viên thì nhận luôn giáo viên của lớp (như thêm tay trong giao diện).
+//   - Ghi 1 lượt cho cả file, mọi ô ở dạng văn bản (không bị Google Sheets tự đổi "18/01/2017" thành ngày).
+var IMPORT_MAX_ROWS_ = 2000;
+function appStudentImport_(p) {
+  var list;
+  try { list = JSON.parse(String(p.rows || "[]")); } catch (e) { return { status: "error", message: "Dữ liệu nhập không đọc được." }; }
+  if (!Array.isArray(list) || !list.length) return { status: "error", message: "Không có dòng học sinh nào để nhập." };
+  if (list.length > IMPORT_MAX_ROWS_) return { status: "error", message: "Tối đa " + IMPORT_MAX_ROWS_ + " dòng mỗi lần. Hãy tách file thành nhiều phần." };
+  var skipExisting = String(p.mode || "") === "skip", dry = String(p.dry || "") === "1";
+  function clean(v) { return String(v == null ? "" : v).replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim(); }
+
+  var sh = getRosterSheet_(true), last = sh.getLastRow();
+  var vals = last >= 2 ? sh.getRange(2, 1, last - 1, 6).getDisplayValues() : [];
+  var SEP = "\u0001", index = {}, classTeacher = {};
+  vals.forEach(function (r, i) {
+    var id = String(r[0]).trim(), sc = String(r[3]).trim();
+    if ((id || String(r[1]).trim()) && index[id + SEP + sc] === undefined) index[id + SEP + sc] = i;
+    var ck = sc + SEP + String(r[4]).trim(), t = String(r[5]).trim();
+    if (t && !classTeacher[ck]) classTeacher[ck] = t;
+  });
+  function teacherOf(school, cls) {
+    var ck = school + SEP + cls;
+    if (!classTeacher[ck]) classTeacher[ck] = classTeacherText_(school, cls, "");
+    return classTeacher[ck];
+  }
+
+  var seen = {}, out = [], sum = { "new": 0, update: 0, same: 0, skip: 0, error: 0 };
+  var toAdd = [], toUpdate = [];
+  list.forEach(function (it, n) {
+    var line = Number(it && it.line) || (n + 2);
+    var id = clean(it && it.id), name = clean(it && it.name), dob = clean(it && it.dob), school = clean(it && it.school), cls = clean(it && it.cls);
+    var st = "", msg = "";
+    if (!id) msg = "Thiếu Mã số HS";
+    else if (!name) msg = "Thiếu Họ tên";
+    else if (!school) msg = "Thiếu Trường";
+    else if (!cls) msg = "Thiếu Lớp";
+    else if (id.length > 40) msg = "Mã số HS quá dài (tối đa 40 ký tự)";
+    else if (name.length > 100) msg = "Họ tên quá dài (tối đa 100 ký tự)";
+    else if (school.length > 100 || cls.length > 40) msg = "Tên trường hoặc lớp quá dài";
+    else if (dob && (dob.length > 20 || !/^[0-9\/.\- ]+$/.test(dob))) msg = "Ngày sinh chỉ gồm số và dấu / . - (vd: 25/03/2015)";
+    else if (/[\u003C\u003E]/.test(id + name + school + cls)) msg = "Có ký tự < hoặc > không hợp lệ";
+    if (msg) { st = "error"; }
+    else {
+      var key = id + SEP + school;
+      if (seen[key]) { st = "error"; msg = "Trùng Mã số HS với dòng " + seen[key] + " trong file"; }
+      else {
+        seen[key] = line;
+        var idx = index[key];
+        if (idx === undefined) { st = "new"; toAdd.push([id, name, dob, school, cls, teacherOf(school, cls)]); }
+        else if (skipExisting) { st = "skip"; msg = "Đã có trong hệ thống"; }
+        else {
+          var old = vals[idx], diff = [];
+          if (String(old[1]).trim() !== name) diff.push("tên");
+          if (dob && String(old[2]).trim() !== dob) diff.push("ngày sinh");
+          if (String(old[4]).trim() !== cls) diff.push("lớp (" + String(old[4]).trim() + " → " + cls + ")");
+          if (!diff.length) { st = "same"; msg = "Không thay đổi"; }
+          else {
+            st = "update"; msg = "Cập nhật: " + diff.join(", ");
+            var moved = String(old[4]).trim() !== cls;
+            toUpdate.push({ idx: idx, row: [id, name, dob || String(old[2]).trim(), school, cls, moved ? teacherOf(school, cls) : String(old[5]).trim()] });
+          }
+        }
+      }
+    }
+    sum[st]++;
+    out.push([line, st, msg]);
+  });
+
+  var schoolsNew = {}, classesNew = {};
+  if (sum["new"] || sum.update) {
+    var known = {}; appSchools_().forEach(function (s) { known[s] = true; });
+    var bySchool = {};
+    list.forEach(function (it, n) { var o = out[n]; if (o[1] === "new" || o[1] === "update") { var s = clean(it.school), c = clean(it.cls); (bySchool[s] = bySchool[s] || {})[c] = true; } });
+    Object.keys(bySchool).forEach(function (s) {
+      if (!known[s]) { schoolsNew[s] = true; return; }
+      var have = {}; appClasses_(s).forEach(function (c) { have[normalizeText(c)] = true; });
+      Object.keys(bySchool[s]).forEach(function (c) { if (!have[normalizeText(c)]) classesNew[s + " — Lớp " + c] = true; });
+    });
+  }
+
+  if (!dry && (toAdd.length || toUpdate.length)) {
+    if (toUpdate.length) {
+      toUpdate.forEach(function (u) { vals[u.idx] = u.row; });
+      var all = vals.concat(toAdd), rng = sh.getRange(2, 1, all.length, 6);
+      rng.setNumberFormat("@"); rng.setValues(all);
+    } else {
+      var rng2 = sh.getRange(Math.max(sh.getLastRow(), 1) + 1, 1, toAdd.length, 6);
+      rng2.setNumberFormat("@"); rng2.setValues(toAdd);
+    }
+    rosterInvalidate_();
+  }
+  return { status: "ok", dry: dry, summary: sum, rows: out, newSchools: Object.keys(schoolsNew), newClasses: Object.keys(classesNew) };
+}
+
 // v1.0.19: sửa riêng ngày sinh 1 học sinh ngay trong bảng điểm danh (quản lý và giáo viên phụ trách lớp đó).
 // p = { school, cls, id, name, dob }. Giáo viên chỉ sửa được học sinh thuộc lớp mình (đã kiểm tra lớp ở ApiRouter).
 function appDobSave_(p, role) {

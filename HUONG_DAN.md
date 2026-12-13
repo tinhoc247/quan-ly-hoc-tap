@@ -35,6 +35,8 @@ js/                   ← code chạy trên trình duyệt
     login.js          index.html — đăng nhập (đọc sheet Danh sách user)
     results.js        ket-qua.html — bảng kết quả, bộ lọc, chi tiết học sinh
     manage.js         quan-ly-hoc-sinh.html
+    manage-import.js  quan-ly-hoc-sinh.html — nhập danh sách học sinh từ Excel / CSV (file mẫu, xem trước, xác nhận)
+    xlsx-lite.js      đọc / ghi file .xlsx và đọc .csv ngay trên trình duyệt (không cần thư viện ngoài)
     assign.js         ban-giao-lop.html
     attendance.js, attendance-edit.js, attendance-export.js   diem-danh.html
     handover.js       nhat-ky-nhan-lop.html
@@ -124,6 +126,14 @@ Thêm file `Docs.gs` vào Apps Script (hoặc dán lại toàn bộ `Code-gop-1-
 - Thêm file `Session.gs` vào Apps Script (hoặc dán lại toàn bộ `Code-gop-1-file.gs.txt`), cập nhật `ApiRouter.gs`, `Config.gs` → Deploy → New version. Đưa lại `js/api.js`, `js/auth.js`, `js/login.js`, `js/shell.js`.
 - Đăng nhập mới sẽ **đăng xuất phiên cũ** của cùng tên (cả Quản lý và Giáo viên, ở thiết bị hoặc tab khác). Phiên bị đá thấy thông báo "Tài khoản này vừa được đăng nhập ở nơi khác" trong tối đa khoảng 45 giây (hoặc ngay khi thao tác).
 - Mã phiên lưu trong Script Properties (khóa `SESS_<tên>`); muốn cho một người vào lại ngay, chỉ cần họ đăng nhập lại. Chưa cập nhật Apps Script thì mọi thứ chạy như cũ, không chống trùng.
+
+## Nhập danh sách học sinh từ Excel (Code.gs v1.0.25 + giao diện v1.0.60)
+Chỉ **Quản lý**, tại trang **👩‍🎓 Quản lý học sinh**, thẻ **📥 Nhập danh sách học sinh từ Excel**.
+1. **⬇ Tải file mẫu** → `Mau-nhap-hoc-sinh.xlsx` gồm 3 sheet: **Học sinh** (5 cột đúng thứ tự của sheet `_HOC_SINH`: *Mã số HS · Họ tên · Ngày sinh · Trường · Lớp*, các cột đã đặt định dạng Văn bản để Excel không tự đổi ngày; nếu đang chọn trường / lớp thì cột Trường, Lớp được điền sẵn 60 dòng), **Hướng dẫn**, **Danh mục** (tên các trường và lớp đang có để gõ cho khớp).
+2. **📂 Chọn file…** (hoặc kéo thả vào thẻ): nhận `.xlsx` hoặc `.csv` (UTF-8). File `.xls` cũ: mở bằng Excel → Lưu thành `.xlsx`. Ô ngày sinh dạng ngày của Excel được đổi thành `dd/mm/yyyy`. Trường hoặc Lớp để trống = lấy trường / lớp đang chọn trên trang.
+3. **Xem trước:** máy chủ kiểm tra từng dòng (chưa ghi gì) và báo *Mới / Cập nhật / Không đổi / Bỏ qua / Lỗi*, cảnh báo trường hoặc lớp chưa có trong hệ thống. Dòng lỗi (thiếu mã / tên / trường / lớp, ngày sinh sai, trùng mã trong file…) được xếp lên đầu và **không** được nhập.
+4. **✅ Xác nhận nhập** → ghi 1 lượt vào `_HOC_SINH`. Trùng *Mã số HS + Trường* với học sinh đã có: chọn **Cập nhật thông tin** (ngày sinh để trống thì giữ ngày sinh cũ) hoặc **Bỏ qua, giữ nguyên**. Học sinh mới vào lớp đã có giáo viên sẽ tự thuộc giáo viên đó. Chỉ thêm / cập nhật, **không xóa** ai và không đụng tới điểm. Tối đa 2000 dòng mỗi lần.
+- **Cập nhật:** thay `apps-script/` (hoặc dán lại `Code-gop-1-file.gs.txt`) rồi **Deploy → New version**; thêm web các file `js/xlsx-lite.js`, `js/manage-import.js`, và sửa `quan-ly-hoc-sinh.html`, `css/components.css`, `js/chatbot.js`, `js/config.js`. Nếu quên cập nhật Apps Script, trang sẽ báo “Apps Script đang chạy bản cũ…”.
 
 ## Bản v1.0.11
 Thêm file `Substitute.gs` vào Apps Script (hoặc dán lại toàn bộ `Code-gop-1-file.gs.txt`) → Deploy → New version.
@@ -243,6 +253,13 @@ Code.gs hiện là **v1.0.19** (`GS_VERSION` ở `apps-script/Config.gs`, kèm l
 
 
 ## Lịch sử phiên bản giao diện web
+- **v1.0.61** — Thiết kế lại toàn bộ icon: thay emoji bằng bộ icon SVG thống nhất, menu có ô icon màu, thêm icon trên tab trình duyệt (không cần đổi Apps Script). Thêm: js/icons.js, css/icons.css; sửa: các file .html, js/config.js.
+- **v1.0.62** — Các bảng (Quản lý học sinh, bảng xem trước nhập Excel, Xem điểm, Điểm danh, Nhật ký nhận lớp) co giãn vừa theo dữ liệu, không kéo giãn thừa; sửa lỗi thẻ ở trang Quản lý học sinh bị co thấp làm các hàng tràn ra ngoài khung. Sửa: css/table.css, layout.css, attendance.css, handover.css, js/handover.js, js/config.js.
+- **v1.0.63** — Bảng canh giữa trong khung, nền giãn thoáng hơn; bảng Nhật ký nhận lớp không còn tràn ra ngoài khung. Sửa: css/layout.css, css/handover.css, js/config.js.
+- **v1.0.64** — Các bảng giãn kín chiều ngang khung; tên học sinh canh lề trái. Sửa: css/layout.css, attendance.css, handover.css, js/config.js.
+- **v1.0.65** — Trang Quản lý học sinh: bảng co giãn vừa dữ liệu (giữ nguyên canh lề). Sửa: css/layout.css, js/config.js.
+- **v1.0.66** — Bỏ tự động cập nhật nền ở Xem điểm (giảm lượt gọi Apps Script, dành quota cho nhận bài nộp); thay bằng nút "↻ Cập nhật" bấm khi cần. Sửa: js/shell.js, schools.js, results.js, config.js.
+- **v1.0.60** — Quản lý học sinh: **nhập danh sách từ file Excel / CSV** (tải file mẫu, xem trước kiểm tra, xác nhận nhập; cần Code.gs v1.0.25).
 - **v1.0.59** — Ghi chú trải kín chiều ngang (bảng dán từ Word / Docs không còn hụt bên phải); giáo viên: khung Tài liệu hoặc Ghi chú nào chưa có nội dung thì ẩn, khung còn lại trải kín trang. Sửa: css/components.css, notes.js, docs.js.
 - **v1.0.58** — Số đỏ trên menu **Tài liệu** = số tài liệu + ghi chú mới chưa xem (kèm “(n)” trên tên tab), tự kiểm tra mỗi 60 giây; tên người gửi to và nổi bật ở Tài liệu / Ghi chú; ẩn ô chọn Sheet với giáo viên nhiều quản lý (Tài liệu, Ghi chú cũng gộp). Sửa: shell.js, notes.js, docs.js, api.js, css/base.css, css/components.css.
 - **v1.0.57** — Giáo viên có nhiều quản lý: Điểm danh / Xem điểm / Nhật ký gộp trường, lớp từ mọi quản lý (api.js, schools.js, handover.js). Nhật ký thêm cột *Người bàn giao*. Hiện số phiên bản ở màn hình đăng nhập và thanh trên cùng.

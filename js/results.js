@@ -191,3 +191,13 @@ var rzT; window.addEventListener("resize", function(){
   new MutationObserver(sync).observe(card, { attributes:true, attributeFilter:["style"] });
   sync();
 })();
+
+// Nút "Cập nhật": tải lại dữ liệu lớp theo yêu cầu
+(function(){
+  var b = qs("btnRefresh"); if (!b) return;
+  b.addEventListener("click", function(){
+    if (state.busy || !state.school || !state.cls) return;
+    var t = b.textContent; b.disabled = true; b.textContent = "Đang tải…";
+    Promise.resolve(loadClassData(false)).then(function(){ b.disabled = false; b.textContent = t; });
+  });
+})();
