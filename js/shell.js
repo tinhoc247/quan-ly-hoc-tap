@@ -4,9 +4,9 @@
 var NAV_PAGES = [
   { id:"assign",   href:"ban-giao-lop.html",     label:"🧑‍🏫 Bàn giao lớp",       mgr:true },
   { id:"manage",   href:"quan-ly-hoc-sinh.html", label:"👩‍🎓 Quản lý học sinh", mgr:true },
-  { id:"attend",   href:"diem-danh.html",        label:"📋 Điểm danh" },
+  { id:"docs",     href:"tai-lieu.html",         label:"📚 Bàn giao tài liệu" },
   { id:"handover", href:"nhat-ky-nhan-lop.html", label:"📒 Nhật ký nhận lớp" },
-  { id:"docs",     href:"tai-lieu.html",         label:"📚 Tài liệu" },
+  { id:"attend",   href:"diem-danh.html",        label:"📋 Điểm danh" },
   { id:"scores",   href:"ket-qua.html",          label:"📊 Xem điểm" }
 ];
 var PAGE = { id: document.body.getAttribute("data-page") || "", mgr: document.body.getAttribute("data-mgr") === "1", poll: document.body.getAttribute("data-poll") === "1" };
@@ -16,7 +16,7 @@ document.body.classList.add("pg-" + PAGE.id);
   var nav = NAV_PAGES.map(function(p){
     return "<a class='nav-btn" + (p.id === PAGE.id ? " active' aria-current='page" : "") + "' href='" + p.href + "' data-nav" + (p.mgr ? " data-mgr" : "") + ">" + p.label + "</a>";
   }).join("");
-  var live = PAGE.id === "scores" ? "<div class='res-head nav-live' id='liveBox' style='display:none'><button type='button' id='btnRefresh' class='secondary' title='Tải lại bảng điểm để xem bài học sinh vừa nộp'>↻ Cập nhật</button><span class='hint' id='updatedAt'></span></div>" : "";
+  var live = PAGE.id === "scores" ? "<div class='res-head nav-live' id='liveBox' style='display:none'><button type='button' id='btnRefresh' class='secondary' title='Tải lại bảng điểm để xem bài học sinh vừa nộp'>↻ Cập nhật</button><button type='button' id='btnExportXlsx' class='secondary' title='Tải bảng điểm đang xem (theo bộ lọc) về máy dạng Excel'>⬇ Xuất Excel</button><button type='button' id='btnExportCsv' class='secondary' title='Tải bảng điểm đang xem (theo bộ lọc) về máy dạng CSV'>⬇ CSV</button><span class='hint' id='updatedAt'></span></div>" : "";
   document.body.insertAdjacentHTML("afterbegin",
     "<header class='topbar'><div class='brand'><h1>📊 Hệ thống quản lý học tập</h1><span class='ver' id='verTag' title='Phiên bản giao diện web · phiên bản Code.gs (Apps Script)'></span></div>" +
     "<div class='who' id='connectedBar' style='display:none'><span class='hello'>Xin chào! <b id='connectedAs'></b> <span class='role-tag' id='roleTag'></span></span>" +
@@ -68,7 +68,7 @@ function nbPaint(n){
   a.classList.toggle("has-new", !!n);
   if (n) {
     var sp = document.createElement("span"); sp.className = "nav-count"; sp.textContent = n > 99 ? "99+" : String(n); a.appendChild(sp);
-    a.title = "Có " + n + " tài liệu / ghi chú mới"; a.setAttribute("aria-label", "Tài liệu — có " + n + " mục mới");
+    a.title = "Có " + n + " tài liệu / ghi chú mới"; a.setAttribute("aria-label", "Bàn giao tài liệu — có " + n + " mục mới");
   } else { a.removeAttribute("title"); a.removeAttribute("aria-label"); }
 }
 function nbMarkSeenAll(docs, notes){ // trang Tài liệu gọi sau khi giáo viên đã thấy danh sách

@@ -1,6 +1,7 @@
 "use strict";
 // Đọc / ghi file Excel (.xlsx) ngay trên trình duyệt, không cần thư viện ngoài.
 //   xlWrite(book)  -> Blob .xlsx      book = { sheets:[{ name, cols:[{w, text}], rows:[[cell,...]], freeze:n }] }
+//                                     sh.merges = ["A1:C1", ...] (tuỳ chọn: gộp ô)
 //                                     cell = giá trị (chuỗi / số) hoặc { v, s } với s = kiểu (xem XL_STYLE)
 //   xlRead(file)   -> Promise<[{ name, rows:[[chuỗi,...]] }]>   (.xlsx; ngày trong ô được đổi thành dd/mm/yyyy)
 //   csvRead(text)  -> [[chuỗi,...]]
@@ -55,7 +56,9 @@ function xlWrite(book){
       });
       x += "</row>";
     });
-    x += "</sheetData></worksheet>";
+    x += "</sheetData>";
+    if (sh.merges && sh.merges.length) { x += "<mergeCells count=\"" + sh.merges.length + "\">"; sh.merges.forEach(function(m){ x += "<mergeCell ref=\"" + m + "\"/>"; }); x += "</mergeCells>"; }
+    x += "</worksheet>";
     files.push({ name: "xl/worksheets/sheet" + (si + 1) + ".xml", data: x });
     sheetsXml.push("<sheet name=\"" + xlEsc(sh.name) + "\" sheetId=\"" + (si + 1) + "\" r:id=\"rId" + (si + 1) + "\"/>");
   });

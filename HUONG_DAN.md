@@ -4,7 +4,7 @@ Mỗi chức năng là **một trang riêng** (một file HTML), dùng chung ph�
 
 ```
 index.html             ← đăng nhập (vào đầu tiên; đăng nhập xong chuyển tới trang đang mở dở hoặc Xem điểm)
-ket-qua.html           ← 📊 Xem điểm (chọn trường / lớp, bộ lọc, bảng điểm, chi tiết học sinh)
+ket-qua.html           ← 📊 Xem điểm (chọn trường / lớp, bộ lọc, bảng điểm, chi tiết học sinh, xuất Excel / CSV)
 quan-ly-hoc-sinh.html  ← 👩‍🎓 Quản lý học sinh (chỉ Quản lý)
 ban-giao-lop.html      ← 🧑‍🏫 Bàn giao lớp (chỉ Quản lý)
 diem-danh.html         ← 📋 Điểm danh
@@ -259,6 +259,8 @@ Code.gs hiện là **v1.0.19** (`GS_VERSION` ở `apps-script/Config.gs`, kèm l
 - **v1.0.64** — Các bảng giãn kín chiều ngang khung; tên học sinh canh lề trái. Sửa: css/layout.css, attendance.css, handover.css, js/config.js.
 - **v1.0.65** — Trang Quản lý học sinh: bảng co giãn vừa dữ liệu (giữ nguyên canh lề). Sửa: css/layout.css, js/config.js.
 - **v1.0.66** — Bỏ tự động cập nhật nền ở Xem điểm (giảm lượt gọi Apps Script, dành quota cho nhận bài nộp); thay bằng nút "↻ Cập nhật" bấm khi cần. Sửa: js/shell.js, schools.js, results.js, config.js.
+- **v1.0.68** — Đổi tên menu / trang "Tài liệu" thành "Bàn giao tài liệu". Sửa: js/shell.js, tai-lieu.html, js/config.js.
+- **v1.0.67** — Sắp xếp lại thanh menu: Bàn giao lớp, Quản lý học sinh, Tài liệu, Nhật ký nhận lớp, Điểm danh, Xem điểm. Xem điểm có nút **⬇ Xuất Excel / CSV** (xuất đúng bảng đang lọc, gồm mọi học sinh khớp ô tìm, không chỉ trang đang xem). Thêm: js/results-export.js; sửa: js/shell.js, js/xlsx-lite.js (gộp ô), ket-qua.html, js/config.js.
 - **v1.0.60** — Quản lý học sinh: **nhập danh sách từ file Excel / CSV** (tải file mẫu, xem trước kiểm tra, xác nhận nhập; cần Code.gs v1.0.25).
 - **v1.0.59** — Ghi chú trải kín chiều ngang (bảng dán từ Word / Docs không còn hụt bên phải); giáo viên: khung Tài liệu hoặc Ghi chú nào chưa có nội dung thì ẩn, khung còn lại trải kín trang. Sửa: css/components.css, notes.js, docs.js.
 - **v1.0.58** — Số đỏ trên menu **Tài liệu** = số tài liệu + ghi chú mới chưa xem (kèm “(n)” trên tên tab), tự kiểm tra mỗi 60 giây; tên người gửi to và nổi bật ở Tài liệu / Ghi chú; ẩn ô chọn Sheet với giáo viên nhiều quản lý (Tài liệu, Ghi chú cũng gộp). Sửa: shell.js, notes.js, docs.js, api.js, css/base.css, css/components.css.
