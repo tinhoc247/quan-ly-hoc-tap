@@ -28,10 +28,11 @@ function handleAppAction_(e) {
         return jsonOut({ status: "error", message: "Bạn không phụ trách lớp này." });
       }
       if (action === "appStudentData") {
-        var st = appRosterRows_().filter(function (r) { return r.school === String(p.school || "").trim() && r.id === String(p.id || "").trim(); })[0];
+        var stCl = normalizeText(p.cls || ""); // v1.0.26: mã số chỉ duy nhất trong lớp -> kèm lớp khi tra học sinh
+        var st = appRosterRows_().filter(function (r) { return r.school === String(p.school || "").trim() && r.id === String(p.id || "").trim() && (!stCl || normalizeText(r.cls) === stCl); })[0];
         var stSchool = String(p.school || "").trim(), stCls = st ? st.cls : "";
         if (!st) { // học sinh chưa có trong _HOC_SINH: lấy lớp từ sheet kết quả
-          var fr = appResultRows_(stSchool).filter(function (x) { return String(x[0]).trim() === String(p.id || "").trim(); })[0];
+          var fr = appResultRows_(stSchool).filter(function (x) { return String(x[0]).trim() === String(p.id || "").trim() && (!stCl || normalizeText(x[3]) === stCl); })[0];
           if (fr) stCls = String(fr[3]).trim();
         }
         if (!stCls || !own[stSchool + "|" + normalizeText(stCls)]) return jsonOut({ status: "error", message: "Bạn không phụ trách học sinh này." });
@@ -71,7 +72,7 @@ function handleAppAction_(e) {
       }
       return jsonOut({ status: "ok", classes: sd.classes, byClass: sd.byClass });
     }
-    if (action === "appStudentData") return jsonOut({ status: "ok", data: appStudentData_(p.school || "", p.id || "") });
+    if (action === "appStudentData") return jsonOut({ status: "ok", data: appStudentData_(p.school || "", p.id || "", p.cls || "") });
 
     // Ghi dữ liệu (có khóa chống ghi chồng)
     lock = LockService.getScriptLock();

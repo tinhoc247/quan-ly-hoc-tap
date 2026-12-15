@@ -134,7 +134,7 @@ function applyClassData(d){
 }
 
 function openStudentModal(id){
-  apiGet({ action:"appStudentData", school: state.school, id: id }).then(function(res){
+  apiGet({ action:"appStudentData", school: state.school, cls: state.cls, id: id }).then(function(res){
     if (res.status !== "ok" || !res.data) { uiAlert("Không tìm thấy học sinh."); return; }
     var d = res.data;
     qs("modalTitle").textContent = d.student.name + " (" + d.student.id + ")";

@@ -1,6 +1,6 @@
 "use strict";
 // Quản lý học sinh: nhập danh sách từ file Excel (.xlsx) / CSV — tải file mẫu, xem trước (kiểm tra trên máy chủ, chưa ghi), rồi xác nhận mới ghi.
-// Cần: xlsx-lite.js (đọc / ghi Excel), manage.js, schools.js. Backend: appStudentImport (Code.gs v1.0.25 trở lên).
+// Cần: xlsx-lite.js (đọc / ghi Excel), manage.js, schools.js. Backend: appStudentImport (Code.gs v1.0.26 trở lên: mã số chỉ cần duy nhất trong từng lớp).
 var IMP = { items: [], file: "", busy: false, last: null, mode: "update", defs: 0 };
 var IMP_MAX = 2000;
 var IMP_HEAD = [
@@ -27,7 +27,7 @@ function impTemplate(){
     [{ v: "HƯỚNG DẪN NHẬP DANH SÁCH HỌC SINH", s: XL_STYLE.title }],
     g(""),
     g("1. Điền danh sách ở sheet “Học sinh”: mỗi dòng là một học sinh. Giữ nguyên 5 cột và thứ tự cột (Mã số HS · Họ tên · Ngày sinh · Trường · Lớp); không chèn thêm cột.", XL_STYLE.wrap),
-    g("2. Mã số HS và Họ tên là bắt buộc. Mã số HS không trùng trong cùng một trường (ví dụ: IC3 - 3). Học sinh đã có sẵn (trùng Mã số HS + Trường) sẽ được cập nhật tên / ngày sinh / lớp, hoặc bỏ qua tuỳ lựa chọn khi nhập."),
+    g("2. Mã số HS và Họ tên là bắt buộc. Mã số HS chỉ cần không trùng trong cùng một lớp, nên mỗi lớp có thể đánh lại từ 1 (ví dụ: IC3 - 3). Học sinh đã có sẵn (trùng Mã số HS + Trường + Lớp) sẽ được cập nhật tên / ngày sinh, hoặc bỏ qua tuỳ lựa chọn khi nhập. Nếu đánh số lại cho học sinh đã có (cùng trường, lớp, họ tên), hệ thống tự hiểu là đổi mã số, không tạo học sinh trùng."),
     g("3. Ngày sinh theo dạng ngày/tháng/năm, ví dụ 18/01/2017. Có thể để trống (khi cập nhật, để trống nghĩa là giữ ngày sinh cũ). Các cột đã đặt định dạng Văn bản để Excel không tự đổi ngày."),
     g("4. Trường, Lớp: gõ đúng tên như hệ thống đang dùng (xem sheet “Danh mục”) để vào đúng trường / lớp có sẵn. Tên mới sẽ tạo trường / lớp mới. Để trống Trường hoặc Lớp = dùng trường / lớp đang chọn ở trang Quản lý học sinh lúc nhập."),
     g("5. Giáo viên phụ trách không nhập ở đây: học sinh mới vào lớp đã có giáo viên sẽ tự thuộc giáo viên đó. Việc giao lớp làm ở trang Bàn giao lớp."),

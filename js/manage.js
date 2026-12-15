@@ -45,7 +45,7 @@ function renderManageTable(){
     btn.addEventListener("click", function(){
       var id = btn.getAttribute("data-del");
       uiConfirm("Xóa học sinh " + id + " khỏi danh sách?", function(){
-        apiPost({ action:"appStudentDelete", id:id, school:state.school }).then(function(res){
+        apiPost({ action:"appStudentDelete", id:id, school:state.school, cls:state.cls }).then(function(res){
           if (res.status !== "ok") { uiAlert("Lỗi: " + res.message); return; }
           loadClassData(true);
         });
@@ -60,7 +60,7 @@ qs("btnAddStudent").addEventListener("click", function(){
   if (!id || !name) { qs("manageMsg").textContent = "Cần nhập Mã số HS và Họ tên."; return; }
   apiPost({
     action:"appStudentSave",
-    id:id, oldId: state.editingId || id,
+    id:id, oldId: state.editingId || id, oldCls: state.cls,
     name:name, dob: qs("fDob").value.trim(),
     school: state.school, oldSchool: state.school,
     cls: qs("fCls").value.trim() || state.cls,

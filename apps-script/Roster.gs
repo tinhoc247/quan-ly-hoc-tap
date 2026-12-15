@@ -45,6 +45,11 @@ function appRosterRows_() {
   return out.slice();
 }
 
+// v1.0.26: Mã số HS chỉ cần không trùng TRONG CÙNG MỘT LỚP (mỗi lớp được đánh lại từ 1).
+// Khóa học sinh = Mã số HS + Trường + Lớp; khóa điểm trong sheet kết quả = Mã số HS + Lớp (cột A + cột D).
+var KEY_SEP_ = "\u0001";
+function resKey_(id, cls) { return String(id == null ? "" : id).trim() + KEY_SEP_ + normalizeText(cls); }
+
 // Các sheet kết quả của trường (sheet có tiêu đề "Loại bài" ở cột E và "Chủ đề" ở cột F)
 function appResultSheetNames_() {
   var names = [];
@@ -100,8 +105,9 @@ function appResultsForSchool_(school, rowsIn) {
     var chuDe = String(r[5]).trim();
     if (!id || !chuDe) return;
     var topic = loai ? (loai + " - " + chuDe) : chuDe; // gộp theo cả Loại bài + Chủ đề
-    byStudent[id] = byStudent[id] || {};
-    (byStudent[id][topic] = byStudent[id][topic] || []).push({
+    var rk = resKey_(id, r[3]);
+    byStudent[rk] = byStudent[rk] || {};
+    (byStudent[rk][topic] = byStudent[rk][topic] || []).push({
       score: String(r[6]).trim(),
       classification: String(r[7]).trim(),
       ketqua: String(r[8]).trim(),
@@ -110,7 +116,7 @@ function appResultsForSchool_(school, rowsIn) {
     });
   });
   var agg = {};
-  Object.keys(byStudent).forEach(function (id) {
+  Object.keys(byStudent).forEach(function (id) { // id ở đây là khóa "Mã số HS + Lớp" (resKey_)
     agg[id] = {};
     Object.keys(byStudent[id]).forEach(function (topic) {
       var arr = byStudent[id][topic];
@@ -210,11 +216,11 @@ function appClassData_(school, cls, roster0, rows0, results0, pending0) {
   var results = results0 || appResultsForSchool_(school, rows);
   var topicSet = {};
   students.forEach(function (s) {
-    var r = results[s.id];
+    var r = results[resKey_(s.id, cls)];
     if (r) Object.keys(r).forEach(function (t) { topicSet[t] = true; });
   });
   var byId = {};
-  students.forEach(function (s) { byId[s.id] = results[s.id] || {}; });
+  students.forEach(function (s) { byId[s.id] = results[resKey_(s.id, cls)] || {}; });
   var data = {
     teacher: classTeacherText_(school, cls, rosterTeacher),
     students: students.map(function (s) { return { id: s.id, name: s.name, dob: s.dob }; }),
@@ -238,15 +244,16 @@ function appSchoolData_(school) {
   return { classes: classes, byClass: byClass };
 }
 
-function appStudentData_(school, id) {
-  var row = appRosterRows_().filter(function (r) { return r.school === school && r.id === id; })[0];
+function appStudentData_(school, id, cls) {
+  var nc = cls ? normalizeText(cls) : "";
+  var row = appRosterRows_().filter(function (r) { return r.school === school && r.id === id && (!nc || normalizeText(r.cls) === nc); })[0];
   if (!row) {
-    var found = appResultRows_(school).filter(function (r) { return String(r[0]).trim() === id; })[0];
+    var found = appResultRows_(school).filter(function (r) { return String(r[0]).trim() === id && (!nc || normalizeText(r[3]) === nc); })[0];
     if (found) row = { id: id, name: String(found[1]).trim(), dob: "", school: school, cls: String(found[3]).trim(), teacher: "" };
   }
   if (!row) return null;
   var results = appResultsForSchool_(school);
-  return { student: row, results: results[id] || {} };
+  return { student: row, results: results[resKey_(id, row.cls)] || {} };
 }
 
 function appSaveStudent_(body) {
@@ -254,15 +261,17 @@ function appSaveStudent_(body) {
   var school = String(body.school || "").trim();
   var oldId = String(body.oldId || "").trim() || id;
   var oldSchool = String(body.oldSchool || "").trim() || school;
+  var oldCls = String(body.oldCls || "").trim() || String(body.cls || "").trim(); // v1.0.26: khóa gồm cả lớp
   if (!id || !school) return { status: "error", message: "Thiếu mã số HS hoặc trường." };
 
   var sh = getRosterSheet_(true);
   var last = sh.getLastRow();
   var rowIdx = -1;
   if (last >= 2) {
-    var vals = sh.getRange(2, 1, last - 1, 4).getDisplayValues(); // A id, D school
+    var vals = sh.getRange(2, 1, last - 1, 5).getDisplayValues(); // A id, D school, E lớp
     for (var i = 0; i < vals.length; i++) {
-      if (String(vals[i][0]).trim() === oldId && String(vals[i][3]).trim() === oldSchool) { rowIdx = i + 2; break; }
+      if (String(vals[i][0]).trim() === oldId && String(vals[i][3]).trim() === oldSchool &&
+          normalizeText(vals[i][4]) === normalizeText(oldCls)) { rowIdx = i + 2; break; }
     }
   }
   var rowVals = [[
@@ -283,12 +292,18 @@ function appDeleteStudent_(body) {
   if (!sh) return { status: "ok" };
   var id = String(body.id || "").trim();
   var school = String(body.school || "").trim();
+  var cls = String(body.cls || "").trim();
   var last = sh.getLastRow();
   if (last >= 2) {
-    var vals = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
-    for (var i = vals.length - 1; i >= 0; i--) {
-      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school) sh.deleteRow(i + 2);
+    var vals = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
+    var hit = [];
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school &&
+          (!cls || normalizeText(vals[i][4]) === normalizeText(cls))) hit.push(i + 2);
     }
+    // v1.0.26: mã số chỉ duy nhất trong lớp -> thiếu lớp mà có nhiều học sinh trùng mã thì KHÔNG xóa (tránh xóa nhầm lớp khác)
+    if (!cls && hit.length > 1) return { status: "error", message: "Mã số " + id + " có ở nhiều lớp, cần chỉ rõ lớp để xóa." };
+    for (var j = hit.length - 1; j >= 0; j--) sh.deleteRow(hit[j]);
   }
   rosterInvalidate_();
   return { status: "ok" };
@@ -296,8 +311,11 @@ function appDeleteStudent_(body) {
 
 // v1.0.25: NHẬP DANH SÁCH HỌC SINH TỪ FILE EXCEL (chỉ quản lý). Giao diện đọc file .xlsx / .csv rồi gửi các dòng lên đây.
 // p = { rows: JSON [{line, id, name, dob, school, cls}], mode: "update" | "skip", dry: "1" }
-//   - Khóa học sinh = Mã số HS + Trường (giống appSaveStudent_). Trùng khóa: mode "update" cập nhật tên / ngày sinh / lớp
-//     (ngày sinh để trống thì GIỮ ngày sinh cũ), mode "skip" bỏ qua.
+//   - v1.0.26: Khóa học sinh = Mã số HS + Trường + LỚP (mã số chỉ cần không trùng trong cùng lớp, mỗi lớp đánh lại từ 1).
+//     Trùng khóa: mode "update" cập nhật tên / ngày sinh (ngày sinh để trống thì GIỮ ngày sinh cũ), mode "skip" bỏ qua.
+//   - v1.0.26: ĐÁNH SỐ LẠI: dòng không trùng khóa nhưng trong cùng trường + lớp đã có đúng 1 học sinh cùng họ tên (không dấu / hoa thường),
+//     học sinh đó không bị dòng nào khác trong file chiếm mã, và ngày sinh (nếu cả hai có) không mâu thuẫn -> coi là ĐỔI MÃ SỐ
+//     của học sinh đó (không tạo học sinh trùng). Mode "skip" thì bỏ qua dòng này.
 //   - dry = "1": chỉ kiểm tra và báo kết quả từng dòng, KHÔNG ghi (để xem trước).
 //   - Học sinh mới vào lớp đã có giáo viên thì nhận luôn giáo viên của lớp (như thêm tay trong giao diện).
 //   - Ghi 1 lượt cho cả file, mọi ô ở dạng văn bản (không bị Google Sheets tự đổi "18/01/2017" thành ngày).
@@ -312,10 +330,11 @@ function appStudentImport_(p) {
 
   var sh = getRosterSheet_(true), last = sh.getLastRow();
   var vals = last >= 2 ? sh.getRange(2, 1, last - 1, 6).getDisplayValues() : [];
-  var SEP = "\u0001", index = {}, classTeacher = {};
+  var SEP = KEY_SEP_, index = {}, classTeacher = {}, byName = {};
   vals.forEach(function (r, i) {
-    var id = String(r[0]).trim(), sc = String(r[3]).trim();
-    if ((id || String(r[1]).trim()) && index[id + SEP + sc] === undefined) index[id + SEP + sc] = i;
+    var id = String(r[0]).trim(), sc = String(r[3]).trim(), nm = String(r[1]).trim(), cl = normalizeText(r[4]);
+    if ((id || nm) && index[id + SEP + sc + SEP + cl] === undefined) index[id + SEP + sc + SEP + cl] = i;
+    if (nm) { var bk = sc + SEP + cl + SEP + normalizeText(nm); (byName[bk] = byName[bk] || []).push(i); }
     var ck = sc + SEP + String(r[4]).trim(), t = String(r[5]).trim();
     if (t && !classTeacher[ck]) classTeacher[ck] = t;
   });
@@ -325,12 +344,12 @@ function appStudentImport_(p) {
     return classTeacher[ck];
   }
 
-  var seen = {}, out = [], sum = { "new": 0, update: 0, same: 0, skip: 0, error: 0 };
-  var toAdd = [], toUpdate = [];
+  // Lượt 1: làm sạch + kiểm tra từng dòng; gom các khóa có trong file (để biết mã nào đã bị dòng khác chiếm)
+  var rowsC = [], fileKeys = {}, fileNames = {};
   list.forEach(function (it, n) {
     var line = Number(it && it.line) || (n + 2);
     var id = clean(it && it.id), name = clean(it && it.name), dob = clean(it && it.dob), school = clean(it && it.school), cls = clean(it && it.cls);
-    var st = "", msg = "";
+    var msg = "";
     if (!id) msg = "Thiếu Mã số HS";
     else if (!name) msg = "Thiếu Họ tên";
     else if (!school) msg = "Thiếu Trường";
@@ -340,31 +359,59 @@ function appStudentImport_(p) {
     else if (school.length > 100 || cls.length > 40) msg = "Tên trường hoặc lớp quá dài";
     else if (dob && (dob.length > 20 || !/^[0-9\/.\- ]+$/.test(dob))) msg = "Ngày sinh chỉ gồm số và dấu / . - (vd: 25/03/2015)";
     else if (/[\u003C\u003E]/.test(id + name + school + cls)) msg = "Có ký tự < hoặc > không hợp lệ";
+    var key = id + SEP + school + SEP + normalizeText(cls), nkey = school + SEP + normalizeText(cls) + SEP + normalizeText(name);
+    if (!msg) { fileKeys[key] = true; fileNames[nkey] = (fileNames[nkey] || 0) + 1; }
+    rowsC.push({ line: line, id: id, name: name, dob: dob, school: school, cls: cls, msg: msg, key: key, nkey: nkey });
+  });
+
+  // Lượt 2: xác định trạng thái từng dòng
+  var seen = {}, claimed = {}, out = [], sum = { "new": 0, update: 0, same: 0, skip: 0, error: 0 };
+  var toAdd = [], toUpdate = [];
+  rowsC.forEach(function (c) {
+    var st = "", msg = c.msg, id = c.id, name = c.name, dob = c.dob, school = c.school, cls = c.cls;
     if (msg) { st = "error"; }
+    else if (seen[c.key]) { st = "error"; msg = "Trùng Mã số HS với dòng " + seen[c.key] + " trong cùng lớp (mã số chỉ cần duy nhất trong 1 lớp)"; }
     else {
-      var key = id + SEP + school;
-      if (seen[key]) { st = "error"; msg = "Trùng Mã số HS với dòng " + seen[key] + " trong file"; }
-      else {
-        seen[key] = line;
-        var idx = index[key];
-        if (idx === undefined) { st = "new"; toAdd.push([id, name, dob, school, cls, teacherOf(school, cls)]); }
-        else if (skipExisting) { st = "skip"; msg = "Đã có trong hệ thống"; }
+      seen[c.key] = c.line;
+      var idx = index[c.key];
+      if (idx === undefined) {
+        // Không trùng khóa: thử nhận diện "đổi mã số" (cùng trường + lớp + họ tên, chỉ có 1 em như vậy)
+        var cand = byName[c.nkey], ci = -1;
+        if (cand && cand.length === 1 && fileNames[c.nkey] === 1 && !claimed[cand[0]]) {
+          var o = vals[cand[0]], oldKey = String(o[0]).trim() + SEP + String(o[3]).trim() + SEP + normalizeText(o[4]);
+          var oldDob = String(o[2]).trim();
+          if (!fileKeys[oldKey] && !(dob && oldDob && dob !== oldDob)) ci = cand[0];
+        }
+        if (ci === -1) { st = "new"; toAdd.push([id, name, dob, school, cls, teacherOf(school, cls)]); }
         else {
-          var old = vals[idx], diff = [];
-          if (String(old[1]).trim() !== name) diff.push("tên");
-          if (dob && String(old[2]).trim() !== dob) diff.push("ngày sinh");
-          if (String(old[4]).trim() !== cls) diff.push("lớp (" + String(old[4]).trim() + " → " + cls + ")");
-          if (!diff.length) { st = "same"; msg = "Không thay đổi"; }
+          claimed[ci] = true;
+          var oc = vals[ci];
+          if (skipExisting) { st = "skip"; msg = "Đã có trong hệ thống (mã cũ: " + String(oc[0]).trim() + ")"; }
           else {
-            st = "update"; msg = "Cập nhật: " + diff.join(", ");
-            var moved = String(old[4]).trim() !== cls;
-            toUpdate.push({ idx: idx, row: [id, name, dob || String(old[2]).trim(), school, cls, moved ? teacherOf(school, cls) : String(old[5]).trim()] });
+            var diffR = ["mã số (" + String(oc[0]).trim() + " → " + id + ")"];
+            if (String(oc[1]).trim() !== name) diffR.push("tên");
+            if (dob && String(oc[2]).trim() !== dob) diffR.push("ngày sinh");
+            if (String(oc[4]).trim() !== cls) diffR.push("lớp (" + String(oc[4]).trim() + " → " + cls + ")");
+            st = "update"; msg = "Cập nhật: " + diffR.join(", ");
+            toUpdate.push({ idx: ci, row: [id, name, dob || String(oc[2]).trim(), school, cls, String(oc[5]).trim()] });
           }
+        }
+      }
+      else if (skipExisting) { st = "skip"; msg = "Đã có trong hệ thống"; }
+      else {
+        var old = vals[idx], diff = [];
+        if (String(old[1]).trim() !== name) diff.push("tên");
+        if (dob && String(old[2]).trim() !== dob) diff.push("ngày sinh");
+        if (String(old[4]).trim() !== cls) diff.push("lớp (" + String(old[4]).trim() + " → " + cls + ")");
+        if (!diff.length) { st = "same"; msg = "Không thay đổi"; }
+        else {
+          st = "update"; msg = "Cập nhật: " + diff.join(", ");
+          toUpdate.push({ idx: idx, row: [id, name, dob || String(old[2]).trim(), school, cls, String(old[5]).trim()] });
         }
       }
     }
     sum[st]++;
-    out.push([line, st, msg]);
+    out.push([c.line, st, msg]);
   });
 
   var schoolsNew = {}, classesNew = {};
@@ -404,7 +451,7 @@ function appDobSave_(p, role) {
   if (last >= 2) {
     var vals = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
     for (var i = 0; i < vals.length; i++) {
-      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school) { rowIdx = i + 2; rowCls = String(vals[i][4]).trim(); break; }
+      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school && normalizeText(vals[i][4]) === normalizeText(cls)) { rowIdx = i + 2; rowCls = String(vals[i][4]).trim(); break; } // v1.0.26: kèm lớp
     }
   }
   if (rowIdx > -1) {
