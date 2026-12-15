@@ -28,11 +28,10 @@ function handleAppAction_(e) {
         return jsonOut({ status: "error", message: "Bạn không phụ trách lớp này." });
       }
       if (action === "appStudentData") {
-        var stCl = normalizeText(p.cls || ""); // v1.0.26: mã số chỉ duy nhất trong lớp -> kèm lớp khi tra học sinh
-        var st = appRosterRows_().filter(function (r) { return r.school === String(p.school || "").trim() && r.id === String(p.id || "").trim() && (!stCl || normalizeText(r.cls) === stCl); })[0];
+        var st = appRosterRows_().filter(function (r) { return r.school === String(p.school || "").trim() && r.id === String(p.id || "").trim(); })[0];
         var stSchool = String(p.school || "").trim(), stCls = st ? st.cls : "";
         if (!st) { // học sinh chưa có trong _HOC_SINH: lấy lớp từ sheet kết quả
-          var fr = appResultRows_(stSchool).filter(function (x) { return String(x[0]).trim() === String(p.id || "").trim() && (!stCl || normalizeText(x[3]) === stCl); })[0];
+          var fr = appResultRows_(stSchool).filter(function (x) { return String(x[0]).trim() === String(p.id || "").trim(); })[0];
           if (fr) stCls = String(fr[3]).trim();
         }
         if (!stCls || !own[stSchool + "|" + normalizeText(stCls)]) return jsonOut({ status: "error", message: "Bạn không phụ trách học sinh này." });
@@ -72,7 +71,7 @@ function handleAppAction_(e) {
       }
       return jsonOut({ status: "ok", classes: sd.classes, byClass: sd.byClass });
     }
-    if (action === "appStudentData") return jsonOut({ status: "ok", data: appStudentData_(p.school || "", p.id || "", p.cls || "") });
+    if (action === "appStudentData") return jsonOut({ status: "ok", data: appStudentData_(p.school || "", p.id || "") });
 
     // Ghi dữ liệu (có khóa chống ghi chồng)
     lock = LockService.getScriptLock();
@@ -84,6 +83,7 @@ function handleAppAction_(e) {
     var wr = null;
     if (action === "appStudentSave") wr = appSaveStudent_(p);
     else if (action === "appStudentDelete") wr = appDeleteStudent_(p);
+    else if (action === "appClassDelete") wr = appDeleteClass_(p); // xóa cả lớp khỏi danh sách (chỉ quản lý)
     else if (action === "appStudentImport") wr = appStudentImport_(p); // nhập danh sách học sinh từ file Excel (chỉ quản lý)
     else if (action === "appTeacherSave") wr = appSaveTeacher_(p);
     else if (action === "appAssignSave") wr = appAssignSave_(p);

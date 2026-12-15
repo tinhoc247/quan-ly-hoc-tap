@@ -35,7 +35,7 @@
       <div class="imp-step"><span class="imp-n">3</span><div><b>Xem trước</b> kết quả kiểm tra rồi bấm <b>Xác nhận nhập</b>.</div></div>
     </div>
     <div id="impBox" style="display:none">
-      <div class="imp-mode"><b>Học sinh đã có (trùng Mã số HS + Trường + Lớp, hoặc cùng họ tên trong lớp):</b>
+      <div class="imp-mode"><b>Học sinh đã có (trùng Mã số HS + Trường):</b>
         <label class="imp-r"><input type="radio" name="impMode" value="update" checked /> Cập nhật thông tin</label>
         <label class="imp-r"><input type="radio" name="impMode" value="skip" /> Bỏ qua, giữ nguyên</label></div>
       <div id="impSummary"></div>
@@ -55,6 +55,7 @@
       <div><label for="fCls">Lớp</label><input id="fCls" /></div>
     </div>
     <button id="btnAddStudent">➕ Thêm / Cập nhật học sinh</button>
+    <button id="btnDelClass" class="danger" style="margin-left:8px">🗑 Xóa cả lớp</button>
     <div class="hint" id="manageMsg" style="margin-top:8px"></div>
     <div class="scroll" style="margin-top:14px"><table id="manageTable"></table></div>
   </div>

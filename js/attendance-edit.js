@@ -300,7 +300,7 @@ function gNameSave(r, v, old){
     if (G === g) { var td = gNameTd(r); if (td && !td.querySelector("input")) td.textContent = val; }
   }
   put(v); gSay("Đang lưu họ tên…");
-  apiPost({ action:"appStudentSave", id:id, oldId:id, name:v, dob:s.dob || "", school:g.school, oldSchool:g.school, cls:g.cls, oldCls:g.cls, teacher:(g.cd && g.cd.teacher) || "" }).then(function(res){
+  apiPost({ action:"appStudentSave", id:id, oldId:id, name:v, dob:s.dob || "", school:g.school, oldSchool:g.school, cls:g.cls, teacher:(g.cd && g.cd.teacher) || "" }).then(function(res){
     if (!res || res.status !== "ok") { put(old); if (G === g) gSay(""); uiAlert("Lỗi: " + ((res && res.message) || "không lưu được")); return; }
     if (G === g) gSay("Đã lưu họ tên: " + v + ".");
   }).catch(function(e){ put(old); if (G === g) gSay(""); uiAlert("Không gọi được API: " + (e.message || e)); });
@@ -311,7 +311,7 @@ function gStudentDelete(r){
   uiConfirm("Xóa học sinh “" + s.name + "” (" + s.id + ") khỏi lớp " + g.cls + "? Dữ liệu điểm danh của em cũng bị xóa. Việc xóa học sinh không hoàn tác được.", function(){
     if (G !== g) return;
     gSay("Đang xóa học sinh…");
-    apiPost({ action:"appStudentDelete", id:s.id, school:g.school, cls:g.cls }).then(function(res){
+    apiPost({ action:"appStudentDelete", id:s.id, school:g.school }).then(function(res){
       if (!res || res.status !== "ok") { if (G === g) gSay(""); uiAlert("Lỗi: " + ((res && res.message) || "không xóa được")); return; }
       var id = s.id;
       function drop(list){ if (!list) return; for (var i = list.length - 1; i >= 0; i--) if (list[i].id === id) list.splice(i, 1); }

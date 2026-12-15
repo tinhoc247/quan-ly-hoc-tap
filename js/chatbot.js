@@ -1,7 +1,7 @@
 "use strict";
 // Trợ lý hướng dẫn sử dụng (chatbox). Trả lời theo bộ câu hỏi có sẵn của app, chạy hoàn toàn trên trình duyệt:
 // không gửi nội dung chat đi đâu và không đọc dữ liệu học sinh. Câu hỏi ngoài phạm vi -> lịch sự từ chối.
-var CHAT_LATEST_VER = "1.0.24"; // Code.gs mới nhất (khớp GS_VERSION ở apps-script/Config.gs)
+var CHAT_LATEST_VER = "1.0.29"; // Code.gs mới nhất (khớp GS_VERSION ở apps-script/Config.gs)
 
 function chNorm(s){ return fold(s).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim(); }
 function chMgr(){ return typeof isManager === "function" && isManager(); }
@@ -27,7 +27,7 @@ var CHAT_KB = [
  { id:"suadiem", t:"Có sửa điểm được không?", k:["sửa điểm","chỉnh điểm","đổi điểm","xóa điểm","điểm sai","nhập điểm"],
    a:"App <b>không có thao tác nào sửa điểm</b> (kể cả Quản lý). Điểm chỉ do bài làm của học sinh ghi vào. Nếu điểm có vấn đề, hãy báo người phụ trách bài làm/quản trị hệ thống.", rel:["quanlyhs"] },
  { id:"quanlyhs", t:"Thêm / sửa / xóa học sinh", mgr:true, k:["thêm học sinh","sửa học sinh","xóa học sinh","quản lý học sinh","nhập học sinh","danh sách học sinh","mã số hs","thêm hs","nhập excel","import excel","file mẫu","tải file mẫu","nhập từ file","danh sách excel"],
-   a:"Bấm <b>👩‍🎓 Quản lý học sinh</b> trên thanh trên cùng → chọn trường + lớp → điền <b>Mã số HS, Họ tên, Ngày sinh, Lớp</b> → <b>➕ Thêm / Cập nhật học sinh</b> (trùng mã số thì cập nhật). Muốn xóa, dùng nút xóa ở bảng bên dưới (có hỏi xác nhận).<br><b>Nhập cả danh sách từ Excel:</b> ở thẻ <b>📥 Nhập danh sách học sinh từ Excel</b> bấm <b>⬇ Tải file mẫu</b>, điền (Mã số HS · Họ tên · Ngày sinh · Trường · Lớp), rồi <b>📂 Chọn file…</b> (hoặc kéo thả) → xem bảng kiểm tra → <b>✅ Xác nhận nhập</b>. Mã số HS chỉ cần không trùng trong cùng lớp (mỗi lớp có thể đánh lại từ 1). Trùng Mã số HS + Trường + Lớp thì cập nhật hoặc bỏ qua tuỳ bạn chọn; đánh số lại cho học sinh đã có (cùng lớp + họ tên) thì tự đổi mã số; tối đa 2000 dòng mỗi lần. Cần Code.gs v1.0.26 trở lên.",
+   a:"Bấm <b>👩‍🎓 Quản lý học sinh</b> trên thanh trên cùng → chọn trường + lớp → điền <b>Mã số HS, Họ tên, Ngày sinh, Lớp</b> → <b>➕ Thêm / Cập nhật học sinh</b> (trùng mã số thì cập nhật). Muốn xóa, dùng nút xóa ở bảng bên dưới (có hỏi xác nhận).<br><b>Nhập cả danh sách từ Excel:</b> ở thẻ <b>📥 Nhập danh sách học sinh từ Excel</b> bấm <b>⬇ Tải file mẫu</b>, điền (Mã số HS · Họ tên · Ngày sinh · Trường · Lớp), rồi <b>📂 Chọn file…</b> (hoặc kéo thả) → xem bảng kiểm tra → <b>✅ Xác nhận nhập</b>. Trùng Mã số HS + Trường thì cập nhật hoặc bỏ qua tuỳ bạn chọn; tối đa 2000 dòng mỗi lần. Cần Code.gs v1.0.25 trở lên.",
    tn:"Thêm/sửa/xóa học sinh chỉ dành cho tài khoản <b>Quản lý</b>. Bạn có thể nhờ quản lý chỉnh danh sách; bạn vẫn xem được học sinh của lớp mình phụ trách.", rel:["suadiem","lopchuahs"] },
  { id:"diemdanh", t:"Cách điểm danh", k:["điểm danh","học sinh vắng","ghi vắng","vắng mặt","có mặt","nghỉ luôn","nl","tiết dạy","buổi học","ghi x","bảng điểm danh"],
    a:"Bấm <b>📋 Điểm danh</b> trên thanh trên cùng → chọn trường + lớp (sau đó đổi lớp ngay trong bảng).<ul><li>Kéo chuột chọn vùng, gõ x, v, n, m hoặc Delete; bấm lại ô đang chọn để đổi giá trị.</li><li>Ctrl+C / X / V / Z, Ctrl+D, Ctrl+R; kéo vùng chọn để di chuyển (Ctrl = sao chép), kéo ô vuông để điền; bấm số tiết để chọn / xóa cột; <b>+ Thêm cột</b> thêm cột chữ ở cuối bảng.</li><li><b>👥 Dạy thay</b>: quản lý cấp quyền cho giáo viên khác theo khoảng ngày.</li><li>Nhớ bấm <b>💾 Lưu</b>.</li></ul>", rel:["diemdanh2","gvkhongthaylop"] },
