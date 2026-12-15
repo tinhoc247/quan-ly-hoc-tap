@@ -1,7 +1,7 @@
 "use strict";
 // Quản lý học sinh: nhập danh sách từ file Excel (.xlsx) / CSV — tải file mẫu, xem trước (kiểm tra trên máy chủ, chưa ghi), rồi xác nhận mới ghi.
-// Cần: xlsx-lite.js (đọc / ghi Excel), manage.js, schools.js. Backend: appStudentImport (Code.gs v1.0.26 trở lên: mã số chỉ cần duy nhất trong từng lớp).
-var IMP = { items: [], file: "", busy: false, last: null, mode: "update", defs: 0 };
+// Cần: xlsx-lite.js (đọc / ghi Excel), manage.js, schools.js. Backend: appStudentImport (Code.gs v1.0.25 trở lên).
+var IMP = { items: [], file: "", busy: false, last: null, mode: "update", defs: 0, allowDup: false };
 var IMP_MAX = 2000;
 var IMP_HEAD = [
   { k: "id",     names: ["ma so hs", "ma hs", "ma so", "ma hoc sinh", "mshs", "id", "ma so hoc sinh"] },
@@ -27,7 +27,7 @@ function impTemplate(){
     [{ v: "HƯỚNG DẪN NHẬP DANH SÁCH HỌC SINH", s: XL_STYLE.title }],
     g(""),
     g("1. Điền danh sách ở sheet “Học sinh”: mỗi dòng là một học sinh. Giữ nguyên 5 cột và thứ tự cột (Mã số HS · Họ tên · Ngày sinh · Trường · Lớp); không chèn thêm cột.", XL_STYLE.wrap),
-    g("2. Mã số HS và Họ tên là bắt buộc. Mã số HS chỉ cần không trùng trong cùng một lớp, nên mỗi lớp có thể đánh lại từ 1 (ví dụ: IC3 - 3). Học sinh đã có sẵn (trùng Mã số HS + Trường + Lớp) sẽ được cập nhật tên / ngày sinh, hoặc bỏ qua tuỳ lựa chọn khi nhập. Nếu đánh số lại cho học sinh đã có (cùng trường, lớp, họ tên), hệ thống tự hiểu là đổi mã số, không tạo học sinh trùng."),
+    g("2. Mã số HS và Họ tên là bắt buộc. Mã số HS chỉ cần không trùng trong cùng một lớp (mỗi lớp có thể đánh số lại từ IC3 - 1). Học sinh đã có sẵn (trùng Mã số HS + Trường + Lớp) sẽ được cập nhật tên / ngày sinh / lớp, hoặc bỏ qua tuỳ lựa chọn khi nhập. Dòng có cùng Trường + Lớp + Họ tên với học sinh đã có nhưng khác Mã số sẽ bị đánh dấu “Nghi trùng” và không được nhập, trừ khi bạn tick cho phép."),
     g("3. Ngày sinh theo dạng ngày/tháng/năm, ví dụ 18/01/2017. Có thể để trống (khi cập nhật, để trống nghĩa là giữ ngày sinh cũ). Các cột đã đặt định dạng Văn bản để Excel không tự đổi ngày."),
     g("4. Trường, Lớp: gõ đúng tên như hệ thống đang dùng (xem sheet “Danh mục”) để vào đúng trường / lớp có sẵn. Tên mới sẽ tạo trường / lớp mới. Để trống Trường hoặc Lớp = dùng trường / lớp đang chọn ở trang Quản lý học sinh lúc nhập."),
     g("5. Giáo viên phụ trách không nhập ở đây: học sinh mới vào lớp đã có giáo viên sẽ tự thuộc giáo viên đó. Việc giao lớp làm ở trang Bàn giao lớp."),
@@ -109,7 +109,7 @@ function impLoadFile(file){
 
 // ---------- Xem trước (kiểm tra trên máy chủ, chưa ghi) ----------
 function impCall(dry){
-  return apiPost({ action: "appStudentImport", rows: JSON.stringify(IMP.items), mode: IMP.mode, dry: dry ? "1" : "" });
+  return apiPost({ action: "appStudentImport", rows: JSON.stringify(IMP.items), mode: IMP.mode, allowDup: IMP.allowDup ? "1" : "", dry: dry ? "1" : "" });
 }
 function impBadMsg(res){
   var m = (res && res.message) || "không rõ lỗi";
@@ -125,20 +125,24 @@ function impCheck(){
 }
 var IMP_BADGE = {
   "new": ["Mới", "#e6f6ec", "#146c2e"], update: ["Cập nhật", "#fff4d6", "#8a5a00"], same: ["Không đổi", "#eef2fb", "#41507a"],
-  skip: ["Bỏ qua", "#eef2fb", "#41507a"], error: ["Lỗi", "#fde8e6", "#b3261e"]
+  skip: ["Bỏ qua", "#eef2fb", "#41507a"], dup: ["Nghi trùng", "#ffe9d6", "#b45309"], error: ["Lỗi", "#fde8e6", "#b3261e"]
 };
 function impRender(){
   var res = IMP.last, sum = res.summary, ok = sum["new"] + sum.update;
   qs("impBox").style.display = "block";
-  var chips = ["new", "update", "same", "skip", "error"].filter(function(k){ return sum[k]; }).map(function(k){
+  var chips = ["new", "update", "same", "skip", "dup", "error"].filter(function(k){ return sum[k]; }).map(function(k){
     var b = IMP_BADGE[k]; return "<span class='imp-chip' style='background:" + b[1] + ";color:" + b[2] + "'>" + b[0] + ": <b>" + sum[k] + "</b></span>";
   }).join("");
   var warn = "";
   if (res.newSchools.length) warn += "<div class='imp-warn'>⚠ Trường chưa có trong hệ thống (sẽ được tạo mới): <b>" + res.newSchools.map(escapeHtml).join(", ") + "</b>. Kiểm tra lại chính tả nếu bạn định nhập vào trường có sẵn.</div>";
   if (res.newClasses.length) warn += "<div class='imp-warn'>ℹ Lớp mới (sẽ được tạo): " + res.newClasses.map(escapeHtml).join("; ") + ".</div>";
   if (IMP.defs) warn += "<div class='imp-warn'>ℹ " + IMP.defs + " ô Trường / Lớp để trống đã lấy theo trường / lớp đang chọn.</div>";
+  if (sum.dup || IMP.allowDup) warn += "<div class='imp-warn'>⚠ " + (sum.dup ? "<b>" + sum.dup + " dòng nghi trùng</b>: cùng trường, lớp và họ tên với học sinh đã có nhưng KHÁC mã số — dễ là cùng một bạn nhập 2 lần. Các dòng này mặc định <b>không được nhập</b>. " : "") +
+    "<label style='display:block;margin-top:4px'><input type='checkbox' id='impAllowDup'" + (IMP.allowDup ? " checked" : "") + "> Vẫn nhập cả các dòng nghi trùng (chỉ khi chắc là các bạn khác nhau, vd: trùng tên)</label></div>";
   qs("impSummary").innerHTML = "<div>" + chips + "</div>" + warn;
-  var order = { error: 0, update: 1, "new": 2, skip: 3, same: 4 };
+  var cb = qs("impAllowDup");
+  if (cb) cb.addEventListener("change", function(){ if (IMP.busy) return; IMP.allowDup = cb.checked; impCheck(); });
+  var order = { error: 0, dup: 1, update: 2, "new": 3, skip: 4, same: 5 };
   var rows = res.rows.map(function(r, i){ return { r: r, it: IMP.items[i] }; });
   rows.sort(function(a, b){ return (order[a.r[1]] - order[b.r[1]]) || (a.r[0] - b.r[0]); });
   var LIM = 300, html = "<thead><tr><th>Dòng</th><th>Mã số HS</th><th>Họ tên</th><th>Ngày sinh</th><th>Trường</th><th>Lớp</th><th>Kết quả</th></tr></thead><tbody>";
@@ -156,7 +160,7 @@ function impRender(){
 }
 
 // ---------- Xác nhận ghi ----------
-function impReset(){ IMP.items = []; IMP.last = null; IMP.file = ""; qs("impBox").style.display = "none"; qs("impFileName").textContent = ""; qs("impFile").value = ""; }
+function impReset(){ IMP.allowDup = false; IMP.items = []; IMP.last = null; IMP.file = ""; qs("impBox").style.display = "none"; qs("impFileName").textContent = ""; qs("impFile").value = ""; }
 function impRefresh(){ // vừa thêm học sinh / lớp / trường mới -> tải lại danh sách và bộ nhớ tạm
   SD = {};
   try { Object.keys(sessionStorage).forEach(function(k){ if (k.indexOf("ketqua_sd:") === 0 || k.indexOf("ketqua_sl:") === 0) sessionStorage.removeItem(k); }); } catch (e) {}
@@ -173,6 +177,7 @@ function impDo(){
     if (s.update) parts.push(s.update + " cập nhật");
     if (s.same) parts.push(s.same + " không đổi");
     if (s.skip) parts.push(s.skip + " bỏ qua");
+    if (s.dup) parts.push(s.dup + " dòng nghi trùng chưa nhập");
     if (s.error) parts.push(s.error + " dòng lỗi chưa nhập");
     impReset(); impMsg("✅ Đã nhập xong: " + parts.join(" · ") + ".");
     impRefresh();
@@ -182,7 +187,7 @@ qs("btnImport").addEventListener("click", function(){
   if (IMP.busy || !IMP.last) return;
   var res = IMP.last, ok = res.summary["new"] + res.summary.update;
   if (!ok) return;
-  var msg = "Nhập " + ok + " học sinh (" + res.summary["new"] + " mới, " + res.summary.update + " cập nhật)" + (res.summary.error ? ", bỏ qua " + res.summary.error + " dòng lỗi" : "") + "?";
+  var msg = "Nhập " + ok + " học sinh (" + res.summary["new"] + " mới, " + res.summary.update + " cập nhật)" + (res.summary.error ? ", bỏ qua " + res.summary.error + " dòng lỗi" : "") + (res.summary.dup ? ", không nhập " + res.summary.dup + " dòng nghi trùng" : "") + "?";
   if (res.newSchools.length) msg += "\n\nSẽ tạo trường mới: " + res.newSchools.join(", ") + ".";
   uiConfirm(msg, impDo);
 });

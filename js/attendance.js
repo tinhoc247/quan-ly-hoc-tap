@@ -510,11 +510,13 @@ function gLoad(pre){
     (x.sessions || []).forEach(function(s){ d.sess[s.tiet] = { ngay:s.ngay || "", gv:s.gv || "", bai:s.bai || "", done:!!s.done }; });
     g.canCols = !!x.columns; g.d = d; g.base = gCopyObj(d); g.undo = []; g.redo = []; g.sel = null;
     g.cd = (state.school === g.school && state.cls === g.cls && state.data) || g.cd;
-    g.students = (g.cd && g.cd.students) || [];
+    // Danh sách điểm danh CHỈ lấy từ danh sách học sinh đã add (Quản lý học sinh). Bạn chỉ có trong dữ liệu điểm (extra) không đưa vào bảng điểm danh.
+    g.students = ((g.cd && g.cd.students) || []).filter(function(s){ return !s.extra; });
     g.savedAt = "";
     if (sr && sr.status === "ok") { g.subs = sr.entries || []; qs("subMsg").textContent = ""; }
     else qs("subMsg").textContent = sr ? "Cần Code.gs v1.0.11 (Deploy → New version) để dùng dạy thay." : "Lỗi kết nối khi tải lịch dạy thay.";
     gSubRender(); gRender(true); gMark();
+    if (!g.students.length) gSay("Lớp này chưa có danh sách học sinh. Hãy thêm danh sách ở trang Quản lý học sinh" + (isManager() ? " (hoặc dùng nút thêm hàng)" : " (nhờ quản lý thêm)") + ".", "#ffd89b");
   }).catch(function(e){ if (G !== g) return; gBusy(false); qs("attTable").innerHTML = ""; gSay("Không gọi được API: " + (e.message || e), "#ffb4ab"); });
 }
 function gSave(done){

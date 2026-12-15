@@ -41,3 +41,15 @@
 .pl-txt{font-weight:600;color:#2f6fed;font-size:14px}
 @keyframes plSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.pl-spin{animation-duration:2s}}
+
+/* Thông báo xong (uiToast): thanh xanh giữa phía trên màn hình */
+.ui-toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;align-items:center;gap:10px;max-width:min(92vw,560px);padding:12px 14px 12px 16px;border-radius:12px;background:#e6f4ea;color:#0b5c2a;border:1px solid #9bd3ae;box-shadow:0 8px 24px rgba(0,0,0,.18);font-weight:600;font-size:14px;animation:toastIn .25s ease}
+.ui-toast-ic{font-size:18px}
+.ui-toast-msg{flex:1}
+.ui-toast-x{background:transparent;color:#0b5c2a;border:0;font-size:20px;line-height:1;padding:0 4px;cursor:pointer}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.ui-toast{animation:none}}
+
+/* Trang Quản lý học sinh: bạn chỉ có trong dữ liệu điểm (chưa có trong danh sách) */
+.extra-hint{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff7e0;border:1px solid #f0d58a;color:#7a5200;font-size:13px;line-height:1.5}
+.extra-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#fff1c2;color:#7a5200;font-size:11px;font-weight:700;vertical-align:middle}

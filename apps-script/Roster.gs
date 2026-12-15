@@ -178,8 +178,7 @@ function appOverlayPending_(cls, data, rows, pending) {
       return p.studentId ? s.id === p.studentId : normalizeText(s.name) === normalizeText(p.studentName);
     })[0];
     if (!st) {
-      if (p.studentId && !idHasClass_(p.studentId, cls)) return; // bỏ mã không có lớp
-      st = { id: p.studentId || ("tam-" + normalizeText(p.studentName)), name: p.studentName, dob: "" };
+      st = { id: p.studentId || ("tam-" + normalizeText(p.studentName)), name: p.studentName, dob: "", extra: 1 };
       data.students.push(st);
     }
     var topic = p.quizLoai ? (p.quizLoai + " - " + p.quizChuDe) : p.quizChuDe;
@@ -203,12 +202,6 @@ function appOverlayPending_(cls, data, rows, pending) {
   return data;
 }
 
-// Mã số hợp lệ phải có phần tên lớp, vd "IC3 - 8a4 - 1" thuộc lớp 8a4. Mã như "IC3 - 11" (không có lớp) là dữ liệu thừa.
-function idHasClass_(id, cls) {
-  var c = normalizeText(cls);
-  return String(id || "").split("-").some(function (part) { return normalizeText(part) === c; });
-}
-
 function appClassData_(school, cls, roster0, rows0, results0, pending0) {
   var pending = pending0 || appPendingRows_(school); // đọc hàng đợi TRƯỚC sheet điểm để không sót bài
   var rows = rows0 || appResultRows_(school);
@@ -219,9 +212,9 @@ function appClassData_(school, cls, roster0, rows0, results0, pending0) {
   var extra = [];
   rows.forEach(function (r) {
     var id = String(r[0]).trim();
-    if (!id || have[id] || normalizeText(r[3]) !== normalizeText(cls) || !idHasClass_(id, cls)) return;
+    if (!id || have[id] || normalizeText(r[3]) !== normalizeText(cls)) return;
     have[id] = true;
-    extra.push({ id: id, name: String(r[1]).trim(), dob: "", school: school, cls: cls, teacher: "" });
+    extra.push({ id: id, name: String(r[1]).trim(), dob: "", school: school, cls: cls, teacher: "", extra: true });
   });
   extra.sort(function (a, b) { return sortCompare_(sortKey_(a.id, cls), sortKey_(b.id, cls)); });
   var rosterTeacher = students.length ? students[0].teacher : "";
@@ -236,7 +229,7 @@ function appClassData_(school, cls, roster0, rows0, results0, pending0) {
   students.forEach(function (s) { byId[s.id] = resultsOf_(results, cls, s.id); });
   var data = {
     teacher: classTeacherText_(school, cls, rosterTeacher),
-    students: students.map(function (s) { return { id: s.id, name: s.name, dob: s.dob }; }),
+    students: students.map(function (s) { var o = { id: s.id, name: s.name, dob: s.dob }; if (s.extra) o.extra = 1; return o; }), // extra = 1: chỉ có trong dữ liệu bài đã nộp, chưa có dòng nào trong _HOC_SINH
     topics: Object.keys(topicSet).sort(function (a, b) { return a.localeCompare(b, "vi"); }),
     results: byId
   };
@@ -257,10 +250,11 @@ function appSchoolData_(school) {
   return { classes: classes, byClass: byClass };
 }
 
-function appStudentData_(school, id) {
-  var row = appRosterRows_().filter(function (r) { return r.school === school && r.id === id; })[0];
+function appStudentData_(school, id, cls) {
+  var nc = normalizeText(cls); // v1.0.30: cùng mã số có ở nhiều lớp -> tìm theo cả lớp (không có lớp thì lấy dòng đầu như trước)
+  var row = appRosterRows_().filter(function (r) { return r.school === school && r.id === id && (!nc || normalizeText(r.cls) === nc); })[0];
   if (!row) {
-    var found = appResultRows_(school).filter(function (r) { return String(r[0]).trim() === id; })[0];
+    var found = appResultRows_(school).filter(function (r) { return String(r[0]).trim() === id && (!nc || normalizeText(r[3]) === nc); })[0];
     if (found) row = { id: id, name: String(found[1]).trim(), dob: "", school: school, cls: String(found[3]).trim(), teacher: "" };
   }
   if (!row) return null;
@@ -269,6 +263,11 @@ function appStudentData_(school, id) {
 }
 
 // Gộp tên để so sánh: bỏ dấu, bỏ hoa/thường, bỏ khoảng trắng thừa ("Nguyễn  Văn A" = "nguyen van a")
+// So tên trường: bỏ khoảng trắng thừa, không phân biệt hoa/thường, gộp dạng Unicode (có dấu dựng sẵn / tổ hợp)
+function schoolEq_(a, b) {
+  function n(x) { var t = normalizeText(x); try { t = t.normalize("NFC"); } catch (e) {} return t; }
+  return n(a) === n(b);
+}
 function foldVi_(s) {
   return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -280,6 +279,7 @@ function appSaveStudent_(body) {
   var school = String(body.school || "").trim();
   var oldId = String(body.oldId || "").trim() || id;
   var oldSchool = String(body.oldSchool || "").trim() || school;
+  var oldCls = String(body.oldCls || "").trim() || String(body.cls || "").trim(); // v1.0.30: khóa gồm cả lớp
   var isNew = String(body.isNew || "") === "1", force = String(body.force || "") === "1";
   var name = String(body.name || "").trim(), dob = String(body.dob || "").trim(), cls = String(body.cls || "").trim();
   if (!id || !school) return { status: "error", message: "Thiếu mã số HS hoặc trường." };
@@ -291,7 +291,7 @@ function appSaveStudent_(body) {
     vals = sh.getRange(2, 1, last - 1, 5).getDisplayValues(); // A id, B tên, C ngày sinh, D trường, E lớp
     if (!isNew) {
       for (var i = 0; i < vals.length; i++) {
-        if (String(vals[i][0]).trim() === oldId && String(vals[i][3]).trim() === oldSchool) { rowIdx = i + 2; break; }
+        if (String(vals[i][0]).trim() === oldId && String(vals[i][3]).trim() === oldSchool && normalizeText(vals[i][4]) === normalizeText(oldCls)) { rowIdx = i + 2; break; }
       }
     }
   }
@@ -299,10 +299,11 @@ function appSaveStudent_(body) {
   var fn = foldVi_(name), nc = normalizeText(cls), suspects = [];
   for (var j = 0; j < vals.length; j++) {
     if (String(vals[j][3]).trim() !== school || (j + 2) === rowIdx) continue;
+    if (normalizeText(vals[j][4]) !== nc) continue; // mã số chỉ cần khác nhau TRONG CÙNG LỚP (mỗi lớp được đánh số lại từ 1)
     var rid = String(vals[j][0]).trim();
-    if (rid === id) return { status: "error", message: "Mã số \"" + id + "\" đã có: " + String(vals[j][1]).trim() + " (lớp " + String(vals[j][4]).trim() + "). Hãy dùng mã khác hoặc bấm Sửa học sinh đó." };
+    if (rid === id) return { status: "error", message: "Mã số \"" + id + "\" đã có trong lớp " + String(vals[j][4]).trim() + ": " + String(vals[j][1]).trim() + ". Hãy dùng mã khác hoặc bấm Sửa học sinh đó." };
     // 2) Nghi trùng NGƯỜI: cùng lớp + cùng họ tên nhưng mã khác
-    if (fn && normalizeText(vals[j][4]) === nc && foldVi_(vals[j][1]) === fn && !dobConflict_(vals[j][2], dob)) suspects.push(rid);
+    if (fn && foldVi_(vals[j][1]) === fn && !dobConflict_(vals[j][2], dob)) suspects.push(rid);
   }
   if (suspects.length && !force) {
     return { status: "dup", message: "Lớp " + cls + " đã có học sinh tên \"" + name + "\" với mã " + suspects.join(", ") + ". Có thể đây là cùng một bạn nhập 2 lần." };
@@ -330,7 +331,7 @@ function appDeleteClass_(p) {
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getDisplayValues(); // A id ... D trường, E lớp
   var nc = normalizeText(cls), rows = [];
   for (var i = 0; i < vals.length; i++) {
-    if (String(vals[i][3]).trim() === school && normalizeText(vals[i][4]) === nc) rows.push(i + 2);
+    if (schoolEq_(vals[i][3], school) && normalizeText(vals[i][4]) === nc) rows.push(i + 2);
   }
   if (dry || !rows.length) return { status: "ok", dry: dry, count: rows.length };
   // Xóa từ dưới lên, gộp các dòng liền nhau để ít lần gọi nhất
@@ -345,25 +346,58 @@ function appDeleteClass_(p) {
   return { status: "ok", dry: false, count: rows.length };
 }
 
+// v1.0.32: XÓA CẢ TRƯỜNG khỏi danh sách học sinh (_HOC_SINH). Chỉ quản lý. KHÔNG đụng tới sheet điểm, điểm danh, phân công.
+// p = { school, dry: "1" | "", confirm: <gõ lại đúng tên trường> }
+//   dry = "1": chỉ đếm số học sinh / số lớp sẽ bị xóa. Xóa thật bắt buộc phải có confirm trùng tên trường (chống bấm nhầm / gọi nhầm).
+function appDeleteSchool_(p) {
+  var school = String(p.school || "").trim();
+  if (!school) return { status: "error", message: "Thiếu tên trường." };
+  var dry = String(p.dry || "") === "1";
+  if (!dry && normalizeText(p.confirm) !== normalizeText(school)) return { status: "error", message: "Tên trường xác nhận không khớp, chưa xóa gì." };
+  var sh = getRosterSheet_(false);
+  if (!sh || sh.getLastRow() < 2) return { status: "ok", dry: dry, count: 0, classes: 0 };
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getDisplayValues(); // A id ... D trường, E lớp
+  var rows = [], cls = {};
+  for (var i = 0; i < vals.length; i++) {
+    if (schoolEq_(vals[i][3], school)) { rows.push(i + 2); cls[normalizeText(vals[i][4])] = true; }
+  }
+  var nCls = Object.keys(cls).length;
+  if (dry || !rows.length) return { status: "ok", dry: dry, count: rows.length, classes: nCls };
+  // Xóa từ dưới lên, gộp các dòng liền nhau để ít lần gọi nhất
+  var end = rows.length - 1;
+  while (end >= 0) {
+    var start = end;
+    while (start > 0 && rows[start - 1] === rows[start] - 1) start--;
+    sh.deleteRows(rows[start], end - start + 1);
+    end = start - 1;
+  }
+  rosterInvalidate_();
+  return { status: "ok", dry: false, count: rows.length, classes: nCls };
+}
+
 function appDeleteStudent_(body) {
   var sh = getRosterSheet_(false);
   if (!sh) return { status: "ok" };
   var id = String(body.id || "").trim();
   var school = String(body.school || "").trim();
-  var last = sh.getLastRow();
+  var cls = String(body.cls || "").trim(), hasCls = cls !== "";
+  var last = sh.getLastRow(), hit = [];
   if (last >= 2) {
-    var vals = sh.getRange(2, 1, last - 1, 4).getDisplayValues();
+    var vals = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
     for (var i = vals.length - 1; i >= 0; i--) {
-      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school) sh.deleteRow(i + 2);
+      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school && (!hasCls || normalizeText(vals[i][4]) === normalizeText(cls))) hit.push(i + 2);
     }
   }
+  // v1.0.30: cùng mã số có thể có ở nhiều lớp -> bắt buộc biết lớp, tránh xóa nhầm học sinh lớp khác
+  if (!hasCls && hit.length > 1) return { status: "error", message: "Mã số \"" + id + "\" có ở " + hit.length + " lớp, cần chọn đúng lớp để xóa. Hãy cập nhật giao diện web lên bản mới." };
+  hit.forEach(function (row) { sh.deleteRow(row); }); // hit đã sắp xếp từ dưới lên
   rosterInvalidate_();
   return { status: "ok" };
 }
 
 // v1.0.25: NHẬP DANH SÁCH HỌC SINH TỪ FILE EXCEL (chỉ quản lý). Giao diện đọc file .xlsx / .csv rồi gửi các dòng lên đây.
 // p = { rows: JSON [{line, id, name, dob, school, cls}], mode: "update" | "skip", dry: "1" }
-//   - Khóa học sinh = Mã số HS + Trường (giống appSaveStudent_). Trùng khóa: mode "update" cập nhật tên / ngày sinh / lớp
+//   - Khóa học sinh = Trường + Lớp + Mã số HS (v1.0.30; cùng mã ở lớp khác là học sinh khác). Trùng khóa: mode "update" cập nhật tên / ngày sinh / lớp
 //     (ngày sinh để trống thì GIỮ ngày sinh cũ), mode "skip" bỏ qua.
 //   - dry = "1": chỉ kiểm tra và báo kết quả từng dòng, KHÔNG ghi (để xem trước).
 //   - Học sinh mới vào lớp đã có giáo viên thì nhận luôn giáo viên của lớp (như thêm tay trong giao diện).
@@ -384,7 +418,9 @@ function appStudentImport_(p) {
   vals.forEach(function (r, i) {
     if (String(r[1]).trim()) { var nk0 = nameKey(String(r[3]).trim(), String(r[4]).trim(), r[1]); (nameIdx[nk0] = nameIdx[nk0] || []).push({ id: String(r[0]).trim(), dob: String(r[2]).trim(), line: 0 }); }
     var id = String(r[0]).trim(), sc = String(r[3]).trim();
-    if ((id || String(r[1]).trim()) && index[id + SEP + sc] === undefined) index[id + SEP + sc] = i;
+    // v1.0.30: khóa học sinh = Trường + Lớp + Mã số (mã "IC3 - 1" lặp lại ở mỗi lớp là các học sinh khác nhau)
+    var rk = sc + SEP + normalizeText(r[4]) + SEP + id;
+    if ((id || String(r[1]).trim()) && index[rk] === undefined) index[rk] = i;
     var ck = sc + SEP + String(r[4]).trim(), t = String(r[5]).trim();
     if (t && !classTeacher[ck]) classTeacher[ck] = t;
   });
@@ -411,8 +447,8 @@ function appStudentImport_(p) {
     else if (/[\u003C\u003E]/.test(id + name + school + cls)) msg = "Có ký tự < hoặc > không hợp lệ";
     if (msg) { st = "error"; }
     else {
-      var key = id + SEP + school;
-      if (seen[key]) { st = "error"; msg = "Trùng Mã số HS với dòng " + seen[key] + " trong file"; }
+      var key = school + SEP + normalizeText(cls) + SEP + id;
+      if (seen[key]) { st = "error"; msg = "Trùng Mã số HS với dòng " + seen[key] + " trong file (cùng lớp)"; }
       else {
         seen[key] = line;
         var idx = index[key];
@@ -482,7 +518,7 @@ function appDobSave_(p, role) {
   if (last >= 2) {
     var vals = sh.getRange(2, 1, last - 1, 5).getDisplayValues();
     for (var i = 0; i < vals.length; i++) {
-      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school) { rowIdx = i + 2; rowCls = String(vals[i][4]).trim(); break; }
+      if (String(vals[i][0]).trim() === id && String(vals[i][3]).trim() === school && normalizeText(vals[i][4]) === normalizeText(cls)) { rowIdx = i + 2; rowCls = String(vals[i][4]).trim(); break; }
     }
   }
   if (rowIdx > -1) {

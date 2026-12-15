@@ -311,7 +311,7 @@ function gStudentDelete(r){
   uiConfirm("Xóa học sinh “" + s.name + "” (" + s.id + ") khỏi lớp " + g.cls + "? Dữ liệu điểm danh của em cũng bị xóa. Việc xóa học sinh không hoàn tác được.", function(){
     if (G !== g) return;
     gSay("Đang xóa học sinh…");
-    apiPost({ action:"appStudentDelete", id:s.id, school:g.school }).then(function(res){
+    apiPost({ action:"appStudentDelete", id:s.id, school:g.school, cls:g.cls }).then(function(res){
       if (!res || res.status !== "ok") { if (G === g) gSay(""); uiAlert("Lỗi: " + ((res && res.message) || "không xóa được")); return; }
       var id = s.id;
       function drop(list){ if (!list) return; for (var i = list.length - 1; i >= 0; i--) if (list[i].id === id) list.splice(i, 1); }

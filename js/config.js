@@ -3,7 +3,7 @@
 // Danh sách user (cột Tên + Link Apps Script). Sheet cần chia sẻ "Bất kỳ ai có đường liên kết - Người xem".
 var USERS_SHEET_ID = "1LFj0N0SXjWMfWGZbJFYgVyM89vaXuR3RZV9I97cVUwM";
 var USERS_SHEET_GID = "0";
-var WEB_VERSION = "1.0.72"; // phiên bản giao diện web (khác với GS_VERSION của Apps Script); đổi mỗi lần cập nhật web
+var WEB_VERSION = "1.0.78"; // phiên bản giao diện web (khác với GS_VERSION của Apps Script); đổi mỗi lần cập nhật web
 var LS_AUTH = "ketqua_auth"; // sessionStorage: đóng tab là phải đăng nhập lại
 var AUTH = null; // { ten, role, workspaces:[{label, link, role}], ws:<chỉ số> }
 var POLL_MS = 20000;      // Apps Script cũ (chưa có appPing): tải đầy đủ mỗi 20 giây

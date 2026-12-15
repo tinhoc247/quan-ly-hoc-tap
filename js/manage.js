@@ -24,11 +24,19 @@ function renderManageTable(){
   var students = (state.data && state.data.students) || [];
   var html = "<thead><tr><th>Mã số HS</th><th>Họ tên</th><th>Ngày sinh</th><th></th></tr></thead><tbody>";
   if (!students.length) html += "<tr><td colspan='4' class='muted'>Chưa có học sinh.</td></tr>";
+  var nExtra = 0;
   students.forEach(function(s){
-    html += "<tr><td>" + escapeHtml(s.id) + "</td><td style='text-align:left'>" + escapeHtml(s.name) + "</td><td>" + escapeHtml(s.dob||"") + "</td>" +
-      "<td><button class='secondary' data-edit='" + escapeAttr(s.id) + "' style='margin-right:6px'>Sửa</button>" +
-      "<button class='danger' data-del='" + escapeAttr(s.id) + "'>Xóa</button></td></tr>";
+    if (s.extra) nExtra++;
+    html += "<tr><td>" + escapeHtml(s.id) + "</td><td style='text-align:left'>" + escapeHtml(s.name) + (s.extra ? "<span class='extra-tag'>chỉ có trong điểm</span>" : "") + "</td><td>" + escapeHtml(s.dob||"") + "</td>" +
+      "<td><button class='secondary' data-edit='" + escapeAttr(s.id) + "' style='margin-right:6px'>" + (s.extra ? "Thêm vào DS" : "Sửa") + "</button>" +
+      (s.extra ? "<button class='danger' disabled title='Bạn này chưa có trong danh sách (chỉ có trong dữ liệu bài đã nộp) nên không có gì để xóa. Điểm luôn được giữ.'>Xóa</button>"
+               : "<button class='danger' data-del='" + escapeAttr(s.id) + "'>Xóa</button>") + "</td></tr>";
   });
+  var eh = qs("manageExtraHint");
+  if (nExtra) {
+    eh.style.display = "block";
+    eh.innerHTML = "ℹ️ <b>" + nExtra + " bạn</b> (có nhãn “chỉ có trong điểm”) đang hiện vì đã nộp bài, <b>chưa có trong danh sách học sinh</b> nên không xóa được và không có ngày sinh. Điểm của các bạn này luôn được giữ. Muốn đưa vào danh sách: bấm <b>Thêm vào DS</b> rồi lưu, hoặc nhập danh sách bằng Excel với đúng mã số.";
+  } else { eh.style.display = "none"; eh.innerHTML = ""; }
   html += "</tbody>";
   qs("manageTable").innerHTML = html;
   Array.prototype.forEach.call(qs("manageTable").querySelectorAll("[data-edit]"), function(btn){
@@ -45,10 +53,13 @@ function renderManageTable(){
     btn.addEventListener("click", function(){
       var id = btn.getAttribute("data-del");
       uiConfirm("Xóa học sinh " + id + " khỏi danh sách?", function(){
-        apiPost({ action:"appStudentDelete", id:id, school:state.school }).then(function(res){
+        busyShow("Đang xóa học sinh " + id + "…");
+        apiPost({ action:"appStudentDelete", id:id, school:state.school, cls:state.cls }).then(function(res){
+          busyHide();
           if (res.status !== "ok") { uiAlert("Lỗi: " + res.message); return; }
+          uiToast("Đã xóa học sinh " + id + " khỏi danh sách.");
           loadClassData(true);
-        });
+        }).catch(function(e){ busyHide(); uiAlert("Không gọi được API: " + (e.message || e)); });
       });
     });
   });
@@ -60,7 +71,7 @@ function saveStudent(force){
   if (!id || !name) { qs("manageMsg").textContent = "Cần nhập Mã số HS và Họ tên."; return; }
   apiPost({
     action:"appStudentSave",
-    id:id, oldId: state.editingId || id,
+    id:id, oldId: state.editingId || id, oldCls: state.cls,
     isNew: state.editingId ? "" : "1", // thêm mới: server chặn nếu mã đã có (không ghi đè học sinh khác)
     force: force ? "1" : "",
     name:name, dob: qs("fDob").value.trim(),
@@ -87,18 +98,48 @@ qs("btnDelClass").addEventListener("click", function(){
   var msgEl = qs("manageMsg"); msgEl.textContent = "Đang kiểm tra…";
   apiPost({ action:"appClassDelete", school:school, cls:cls, dry:"1" }).then(function(res){
     msgEl.textContent = "";
-    if (!res || res.status !== "ok") { uiAlert("Lỗi: " + ((res && res.message) || "không rõ")); return; }
-    if (!res.count) { uiAlert("Lớp " + cls + " không có học sinh nào trong danh sách để xóa."); return; }
+    if (!res || res.status !== "ok") { uiAlert(/Action không hợp lệ/.test((res && res.message) || "") ? "Apps Script đang chạy bản cũ chưa có chức năng xóa cả lớp. Hãy dán Code.gs mới (v1.0.28 trở lên) vào Apps Script rồi Deploy → Manage deployments → Edit → New version → Deploy, sau đó thử lại." : "Lỗi: " + ((res && res.message) || "không rõ")); return; }
+    if (!res.count) {
+      var ne = ((state.data && state.data.students) || []).filter(function(s){ return s.extra; }).length;
+      uiAlert("Danh sách học sinh của lớp " + cls + " hiện không còn dòng nào để xóa." + (ne ? "\n\n" + ne + " bạn còn hiện trong bảng là lấy từ dữ liệu bài đã nộp (nhãn “chỉ có trong điểm”), không nằm trong danh sách nên không xóa ở đây. Điểm vẫn được giữ." : "\n\nNếu bảng vẫn còn hiện học sinh (không có ngày sinh), đó là các bạn lấy từ dữ liệu bài đã nộp, không phải từ danh sách.")); return;
+    }
     uiPrompt("Sẽ xóa " + res.count + " học sinh của " + school + " — Lớp " + cls + " khỏi danh sách.\nĐiểm đã làm KHÔNG bị xóa. Không hoàn tác được.\n\nGõ lại tên lớp \"" + cls + "\" để xác nhận:", "", function(v){
       if (v === null) return;
       if (String(v).trim().toLowerCase() !== cls.trim().toLowerCase()) { uiAlert("Tên lớp gõ không khớp, chưa xóa gì."); return; }
-      msgEl.textContent = "Đang xóa…";
+      msgEl.textContent = "Đang xóa…"; busyShow("Đang xóa lớp " + cls + "…");
       apiPost({ action:"appClassDelete", school:school, cls:cls, confirm:String(v).trim() }).then(function(r2){
-        if (!r2 || r2.status !== "ok") { msgEl.textContent = "Lỗi: " + ((r2 && r2.message) || "không rõ"); return; }
+        busyHide();
+        if (!r2 || r2.status !== "ok") { msgEl.textContent = ""; uiAlert("Lỗi: " + ((r2 && r2.message) || "không rõ") + "\nChưa xóa được, hãy thử lại."); return; }
         msgEl.textContent = "";
-        uiAlert("Đã xóa " + r2.count + " học sinh của lớp " + cls + " khỏi danh sách.");
+        uiToast("Đã xóa xong " + r2.count + " học sinh của lớp " + cls + " khỏi danh sách.\nĐiểm và điểm danh vẫn giữ nguyên.");
         if (typeof impRefresh === "function") impRefresh(); else loadClassData(true);
-      }).catch(function(e){ msgEl.textContent = "Không gọi được API: " + (e.message || e); });
+      }).catch(function(e){ busyHide(); msgEl.textContent = ""; uiAlert("Không gọi được API: " + (e.message || e) + "\nHãy kiểm tra lại danh sách xem đã xóa chưa trước khi thử lại."); });
+    });
+  }).catch(function(e){ msgEl.textContent = "Không gọi được API: " + (e.message || e); });
+});
+
+// Xóa cả trường khỏi danh sách: đếm trước -> bắt gõ lại tên trường -> xóa. Không đụng tới điểm, điểm danh, phân công.
+qs("btnDelSchool").addEventListener("click", function(){
+  var school = state.school;
+  if (!school) return;
+  var msgEl = qs("manageMsg"); msgEl.textContent = "Đang kiểm tra…";
+  apiPost({ action:"appSchoolDelete", school:school, dry:"1" }).then(function(res){
+    msgEl.textContent = "";
+    if (!res || res.status !== "ok") { uiAlert(/Action không hợp lệ/.test((res && res.message) || "") ? "Apps Script đang chạy bản cũ chưa có chức năng xóa cả trường. Hãy dán Code.gs mới (v1.0.32 trở lên) vào Apps Script rồi Deploy → Manage deployments → Edit → New version → Deploy, sau đó thử lại." : "Lỗi: " + ((res && res.message) || "không rõ")); return; }
+    if (!res.count) {
+      uiAlert("Danh sách học sinh của trường " + school + " hiện không còn dòng nào để xóa (có thể đã xóa rồi).\n\nCác bạn còn hiện trong bảng (không có ngày sinh, nhãn “chỉ có trong điểm”) là lấy từ dữ liệu bài đã nộp, không nằm trong danh sách nên không xóa ở đây. Điểm vẫn được giữ.\n\nNếu bảng này KHÔNG có nhãn đó mà vẫn còn học sinh, hãy cập nhật Code.gs lên v1.0.33 rồi thử lại."); return;
+    }
+    uiPrompt("Sẽ xóa " + res.count + " học sinh của " + res.classes + " lớp thuộc " + school + " khỏi danh sách.\nĐiểm đã làm và điểm danh KHÔNG bị xóa. Không hoàn tác được.\n\nGõ lại tên trường \"" + school + "\" để xác nhận:", "", function(v){
+      if (v === null) return;
+      if (String(v).trim().toLowerCase() !== school.trim().toLowerCase()) { uiAlert("Tên trường gõ không khớp, chưa xóa gì."); return; }
+      msgEl.textContent = "Đang xóa…"; busyShow("Đang xóa cả trường " + school + "…");
+      apiPost({ action:"appSchoolDelete", school:school, confirm:String(v).trim() }).then(function(r2){
+        busyHide();
+        if (!r2 || r2.status !== "ok") { msgEl.textContent = ""; uiAlert("Lỗi: " + ((r2 && r2.message) || "không rõ") + "\nChưa xóa được, hãy thử lại."); return; }
+        msgEl.textContent = "";
+        uiToast("Đã xóa xong " + r2.count + " học sinh (" + r2.classes + " lớp) của " + school + " khỏi danh sách.\nĐiểm và điểm danh vẫn giữ nguyên.");
+        if (typeof impRefresh === "function") impRefresh(); else loadClassData(true);
+      }).catch(function(e){ busyHide(); msgEl.textContent = ""; uiAlert("Không gọi được API: " + (e.message || e) + "\nHãy kiểm tra lại danh sách xem đã xóa chưa trước khi thử lại."); });
     });
   }).catch(function(e){ msgEl.textContent = "Không gọi được API: " + (e.message || e); });
 });

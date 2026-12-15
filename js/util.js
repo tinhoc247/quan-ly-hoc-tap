@@ -62,6 +62,26 @@ function uiAlert(msg, onClose){ uiDialog(msg, {}, function(){ if (onClose) onClo
 function uiConfirm(msg, onYes, onNo){ uiDialog(msg, { cancel: true }, function(ok){ if (ok) { if (onYes) onYes(); } else if (onNo) onNo(); }); }
 function uiPrompt(msg, def, onDone){ uiDialog(msg, { cancel: true, input: true, value: def }, function(ok, v){ onDone(ok ? v : null); }); }
 
+// Tín hiệu "đang xử lý" (vòng xoay giữa màn hình, chặn bấm lung tung) và thông báo xong (thanh xanh trên cùng, tự tắt sau vài giây)
+function busyShow(txt){
+  busyHide();
+  var d = document.createElement("div");
+  d.id = "busyOv"; d.className = "page-loader"; d.setAttribute("role", "alert"); d.setAttribute("aria-live", "assertive");
+  d.innerHTML = "<div class='pl-box'><div class='pl-spin'></div><div class='pl-txt'>" + escapeHtml(txt || "Đang xử lý…") + "</div></div>";
+  document.body.appendChild(d);
+}
+function busyHide(){ var d = document.getElementById("busyOv"); if (d && d.parentNode) d.parentNode.removeChild(d); }
+function uiToast(msg, ms){
+  var old = document.getElementById("uiToast"); if (old && old.parentNode) old.parentNode.removeChild(old);
+  var t = document.createElement("div");
+  t.id = "uiToast"; t.className = "ui-toast"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite");
+  t.innerHTML = "<span class='ui-toast-ic'>✅</span><span class='ui-toast-msg'>" + escapeHtml(msg).replace(/\n/g, "<br>") + "</span><button type='button' class='ui-toast-x' aria-label='Đóng'>×</button>";
+  document.body.appendChild(t);
+  function close(){ if (t.parentNode) t.parentNode.removeChild(t); }
+  t.querySelector(".ui-toast-x").addEventListener("click", close);
+  setTimeout(close, ms || 8000);
+}
+
 // So sánh phiên bản Code.gs: verGE("1.0.12", "1.0.9") -> true
 function verGE(v, min){
   var a = String(v || "").split(".").map(Number), b = min.split(".").map(Number);

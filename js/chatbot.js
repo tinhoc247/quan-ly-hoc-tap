@@ -1,7 +1,7 @@
 "use strict";
 // Trợ lý hướng dẫn sử dụng (chatbox). Trả lời theo bộ câu hỏi có sẵn của app, chạy hoàn toàn trên trình duyệt:
 // không gửi nội dung chat đi đâu và không đọc dữ liệu học sinh. Câu hỏi ngoài phạm vi -> lịch sự từ chối.
-var CHAT_LATEST_VER = "1.0.29"; // Code.gs mới nhất (khớp GS_VERSION ở apps-script/Config.gs)
+var CHAT_LATEST_VER = "1.0.33"; // Code.gs mới nhất (khớp GS_VERSION ở apps-script/Config.gs)
 
 function chNorm(s){ return fold(s).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim(); }
 function chMgr(){ return typeof isManager === "function" && isManager(); }
