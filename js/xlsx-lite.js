@@ -4,6 +4,7 @@
 //                                     sh.merges = ["A1:C1", ...] (tuỳ chọn: gộp ô)
 //                                     cell = giá trị (chuỗi / số) hoặc { v, s } với s = kiểu (xem XL_STYLE)
 //   xlRead(file)   -> Promise<[{ name, rows:[[chuỗi,...]] }]>   (.xlsx; ngày trong ô được đổi thành dd/mm/yyyy)
+//                     Bỏ qua hàng ẩn, cột ẩn (giữ nguyên số thứ tự hàng/cột để báo lỗi đúng dòng).
 //   csvRead(text)  -> [[chuỗi,...]]
 var XL_STYLE = { text: 1, head: 2, title: 3, wrap: 4, mute: 5, bold: 6, cell: 7 };
 
@@ -162,10 +163,18 @@ function xlRead(file){
     var xfDate = [], cx = /<(?:\w+:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:\w+:)?cellXfs>/.exec(st);
     if (cx) { var re5 = /<(?:\w+:)?xf\b([^>]*?)\/?>/g; while ((m = re5.exec(cx[1]))) { var f = /\bnumFmtId="(\d+)"/.exec(m[1]); var fid = f ? +f[1] : 0; xfDate.push(xlIsDateFmt(fid, custom[fid])); } }
     return sheets.map(function(sh){
-      var xml = get(sh.path), rows = [], re6 = /<(?:\w+:)?row\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, rm, rowAttr;
+      var xml = get(sh.path), rows = [], hidCols = {}, re6 = /<(?:\w+:)?row\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, rm, rowAttr;
       var reRow = /<(?:\w+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g, auto = 0;
+      // Cột ẩn: <col min=".." max=".." hidden="1"/> -> ghi nhớ để bỏ qua ô thuộc các cột này
+      var reCol = /<(?:\w+:)?col\b([^>]*?)\/?>/g, cc;
+      while ((cc = reCol.exec(xml))) {
+        if (!/\bhidden="(?:1|true)"/.test(cc[1])) continue;
+        var c1 = /\bmin="(\d+)"/.exec(cc[1]), c2 = /\bmax="(\d+)"/.exec(cc[1]), x1 = c1 ? +c1[1] : 1, x2 = c2 ? Math.min(+c2[1], 16384) : x1, hx;
+        for (hx = x1; hx <= x2; hx++) hidCols[hx - 1] = true;
+      }
       while ((rm = reRow.exec(xml))) {
         var rn = /\br="(\d+)"/.exec(rm[1]); var ri = rn ? +rn[1] - 1 : auto; auto = ri + 1;
+        if (/\bhidden="(?:1|true)"/.test(rm[1])) continue; // hàng ẩn (kể cả hàng bị lọc): bỏ qua
         var cells = [], reC = /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g, cm, ci = 0;
         while ((cm = reC.exec(rm[2] || ""))) {
           var at = cm[1], ref = /\br="([A-Z]+\d+)"/.exec(at), ty = /\bt="(\w+)"/.exec(at), sx = /\bs="(\d+)"/.exec(at);
@@ -182,6 +191,7 @@ function xlRead(file){
               else val = Number.isInteger(num) && Math.abs(num) < 1e15 ? String(num) : raw;
             } else val = raw;
           }
+          if (hidCols[col]) continue; // ô thuộc cột ẩn: bỏ qua
           cells[col] = val;
         }
         for (var k = 0; k < cells.length; k++) if (cells[k] == null) cells[k] = "";
