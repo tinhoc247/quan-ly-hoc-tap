@@ -2,7 +2,6 @@
 // PHIÊN BẢN CODE.GS — tăng số mỗi lần sửa, rồi ghi vào lịch sử bên dưới
 //  v1.0.0 (2026-12-12): Thêm app "Kết quả học sinh": đăng nhập bằng tên (đối chiếu sheet Danh sách user),
 //                       vai trò quản lý / giáo viên, điểm danh, bỏ mã quản trị phía trình duyệt.
-//  v1.0.34 (2026-12-16): Sửa học sinh đã có trong danh sách vẫn bị gắn nhãn "chỉ có trong điểm" (mất ngày sinh, hiện thừa): so khớp trường / lớp / mã số không còn phân biệt hoa-thường, khoảng trắng, dấu gạch, dạng Unicode; trường / lớp trùng tên chỉ khác cách viết gộp thành một.
 //  v1.0.33 (2026-12-15): Danh sách lớp đánh dấu (extra = 1) những bạn chỉ có trong dữ liệu bài đã nộp, chưa có dòng nào trong _HOC_SINH (nên không xóa được bằng nút Xóa); xóa cả lớp / cả trường so tên trường không phân biệt hoa/thường, khoảng trắng, dạng Unicode.
 //  v1.0.32 (2026-12-15): Xóa cả trường khỏi danh sách học sinh: appSchoolDelete (đếm trước, bắt gõ lại tên trường, chỉ quản lý, không đụng tới điểm / điểm danh / phân công).
 //  v1.0.31 (2026-12-15): Bỏ bộ lọc "mã số không có lớp" của v1.0.26: mã số trong sheet kết quả không bao giờ kèm tên lớp (vd "IC3 - 21"), lọc như vậy làm lớp chưa nhập danh sách bị trống. Học sinh đã nộp bài nhưng chưa có trong danh sách lại hiện (không có ngày sinh) cho tới khi nhập danh sách lớp.
@@ -37,5 +36,5 @@
 //  v1.0.2 (2026-12-12): Thêm hàm authorizeApp() để cấp quyền đọc sheet Danh sách user (sửa lỗi "You do not have permission to call SpreadsheetApp.openById").
 //  v1.0.1 (2026-12-12): appWhoAmI trả thêm thông tin chẩn đoán (version, ID deploy, lỗi quyền đọc sheet) để app báo rõ nguyên nhân đăng nhập thất bại.
 // ======================================================
-var GS_VERSION = "1.0.34";
+var GS_VERSION = "1.0.33";
 

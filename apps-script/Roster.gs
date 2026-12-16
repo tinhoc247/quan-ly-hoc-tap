@@ -27,9 +27,6 @@ function getRosterSheet_(createIfMissing) {
 // phải gọi rosterInvalidate_() để lần đọc kế tiếp lấy dữ liệu mới.
 var ROSTER_CACHE_ = null;
 function rosterInvalidate_() { ROSTER_CACHE_ = null; }
-// v1.0.34: so khớp "mềm" — trường / lớp / mã số khác nhau chút ít về hoa-thường, khoảng trắng, dấu gạch, dạng Unicode vẫn là CÙNG một thứ
-function nkey_(x) { var t = normalizeText(x); try { t = t.normalize("NFC"); } catch (e) {} return t; }
-function idKey_(x) { return nkey_(x).replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\s+/g, ""); } // "IC3 - 41" = "ic3-41" = "IC3 – 41"
 function appRosterRows_() {
   if (ROSTER_CACHE_) return ROSTER_CACHE_.slice();
   var sh = getRosterSheet_(true);
@@ -67,20 +64,18 @@ function appResultRows_(school) {
 }
 
 function appSchools_() {
-  var seen = {}, out = [];
-  function add(n) { var k = nkey_(n); if (!k || seen[k]) return; seen[k] = true; out.push(n); }
-  // Tên sheet kết quả đi trước: đó là tên dùng để tìm sheet điểm (phân biệt hoa/thường); tên trường trong _HOC_SINH chỉ thêm khi chưa trùng
-  appResultSheetNames_().forEach(add);
-  appRosterRows_().forEach(function (r) { if (r.school) add(r.school); });
-  return out.sort(function (a, b) { return a.localeCompare(b, "vi"); });
+  var set = {};
+  appRosterRows_().forEach(function (r) { if (r.school) set[r.school] = true; });
+  // Không cần nhập danh sách học sinh trước: lấy luôn tên trường từ các sheet kết quả
+  appResultSheetNames_().forEach(function (n) { set[n] = true; });
+  return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi"); });
 }
 
 function appClasses_(school) {
-  var seen = {}, out = [], ks = nkey_(school);
-  function add(c) { var k = nkey_(c); if (!k || seen[k]) return; seen[k] = true; out.push(c); }
-  appRosterRows_().forEach(function (r) { if (nkey_(r.school) === ks) add(r.cls); });
-  appResultRows_(school).forEach(function (r) { add(String(r[3]).trim()); });
-  return out.sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
+  var set = {};
+  appRosterRows_().forEach(function (r) { if (r.school === school && r.cls) set[r.cls] = true; });
+  appResultRows_(school).forEach(function (r) { var cl = String(r[3]).trim(); if (cl) set[cl] = true; });
+  return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
 }
 
 function scoreNum_(s) {
@@ -109,9 +104,8 @@ function appResultsForSchool_(school, rowsIn) {
     var ck = normalizeText(r[3]);
     var topic = loai ? (loai + " - " + chuDe) : chuDe; // gộp theo cả Loại bài + Chủ đề
     var bs = byStudent[ck] = byStudent[ck] || {};
-    var ik = idKey_(id);
-    bs[ik] = bs[ik] || {};
-    (bs[ik][topic] = bs[ik][topic] || []).push({
+    bs[id] = bs[id] || {};
+    (bs[id][topic] = bs[id][topic] || []).push({
       score: String(r[6]).trim(),
       classification: String(r[7]).trim(),
       ketqua: String(r[8]).trim(),
@@ -147,8 +141,7 @@ function appResultsForSchool_(school, rowsIn) {
 
 // Kết quả của 1 học sinh trong ĐÚNG lớp của em. Dòng điểm cũ để trống cột Lớp thì dùng làm dự phòng.
 function resultsOf_(results, cls, id) {
-  var ik = idKey_(id);
-  return ((results || {})[normalizeText(cls)] || {})[ik] || ((results || {})[""] || {})[ik] || {};
+  return ((results || {})[normalizeText(cls)] || {})[id] || ((results || {})[""] || {})[id] || {};
 }
 
 // Dữ liệu cho 1 lớp: danh sách học sinh (có sẵn, kể cả chưa làm bài nào)
@@ -182,7 +175,7 @@ function appOverlayPending_(cls, data, rows, pending) {
     if (normalizeText(p.className) !== nCls || !p.quizChuDe) return;
     if (rows.some(function (r) { return sameRow(r, p); })) return;
     var st = data.students.filter(function (s) {
-      return p.studentId ? idKey_(s.id) === idKey_(p.studentId) : normalizeText(s.name) === normalizeText(p.studentName);
+      return p.studentId ? s.id === p.studentId : normalizeText(s.name) === normalizeText(p.studentName);
     })[0];
     if (!st) {
       st = { id: p.studentId || ("tam-" + normalizeText(p.studentName)), name: p.studentName, dob: "", extra: 1 };
@@ -212,15 +205,15 @@ function appOverlayPending_(cls, data, rows, pending) {
 function appClassData_(school, cls, roster0, rows0, results0, pending0) {
   var pending = pending0 || appPendingRows_(school); // đọc hàng đợi TRƯỚC sheet điểm để không sót bài
   var rows = rows0 || appResultRows_(school);
-  var students = (roster0 || appRosterRows_()).filter(function (r) { return nkey_(r.school) === nkey_(school) && nkey_(r.cls) === nkey_(cls); });
+  var students = (roster0 || appRosterRows_()).filter(function (r) { return r.school === school && r.cls === cls; });
   // Học sinh đã nộp bài nhưng chưa có trong _HOC_SINH -> vẫn hiện (lấy từ sheet kết quả)
   var have = {};
-  students.forEach(function (s) { have[idKey_(s.id)] = true; });
+  students.forEach(function (s) { have[s.id] = true; });
   var extra = [];
   rows.forEach(function (r) {
     var id = String(r[0]).trim();
-    if (!id || have[idKey_(id)] || normalizeText(r[3]) !== normalizeText(cls)) return;
-    have[idKey_(id)] = true;
+    if (!id || have[id] || normalizeText(r[3]) !== normalizeText(cls)) return;
+    have[id] = true;
     extra.push({ id: id, name: String(r[1]).trim(), dob: "", school: school, cls: cls, teacher: "", extra: true });
   });
   extra.sort(function (a, b) { return sortCompare_(sortKey_(a.id, cls), sortKey_(b.id, cls)); });
@@ -247,11 +240,10 @@ function appClassData_(school, cls, roster0, rows0, results0, pending0) {
 function appSchoolData_(school) {
   var pending = appPendingRows_(school);
   var roster = appRosterRows_(), rows = appResultRows_(school), results = appResultsForSchool_(school, rows);
-  var set = {}, seenC = {}, ks = nkey_(school);
-  function addC(c) { var k = nkey_(c); if (!k || seenC[k]) return; seenC[k] = true; set[c] = true; }
-  roster.forEach(function (r) { if (nkey_(r.school) === ks) addC(r.cls); });
-  rows.forEach(function (r) { addC(String(r[3]).trim()); });
-  pending.forEach(function (p) { addC(p.className); });
+  var set = {};
+  roster.forEach(function (r) { if (r.school === school && r.cls) set[r.cls] = true; });
+  rows.forEach(function (r) { var cl = String(r[3]).trim(); if (cl) set[cl] = true; });
+  pending.forEach(function (p) { if (p.className) set[p.className] = true; });
   var classes = Object.keys(set).sort(function (a, b) { return a.localeCompare(b, "vi", { numeric: true }); });
   var byClass = {};
   classes.forEach(function (c) { byClass[c] = appClassData_(school, c, roster, rows, results, pending); });
@@ -260,9 +252,9 @@ function appSchoolData_(school) {
 
 function appStudentData_(school, id, cls) {
   var nc = normalizeText(cls); // v1.0.30: cùng mã số có ở nhiều lớp -> tìm theo cả lớp (không có lớp thì lấy dòng đầu như trước)
-  var row = appRosterRows_().filter(function (r) { return nkey_(r.school) === nkey_(school) && idKey_(r.id) === idKey_(id) && (!nc || normalizeText(r.cls) === nc); })[0];
+  var row = appRosterRows_().filter(function (r) { return r.school === school && r.id === id && (!nc || normalizeText(r.cls) === nc); })[0];
   if (!row) {
-    var found = appResultRows_(school).filter(function (r) { return idKey_(r[0]) === idKey_(id) && (!nc || normalizeText(r[3]) === nc); })[0];
+    var found = appResultRows_(school).filter(function (r) { return String(r[0]).trim() === id && (!nc || normalizeText(r[3]) === nc); })[0];
     if (found) row = { id: id, name: String(found[1]).trim(), dob: "", school: school, cls: String(found[3]).trim(), teacher: "" };
   }
   if (!row) return null;
