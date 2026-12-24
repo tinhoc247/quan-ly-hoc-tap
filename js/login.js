@@ -86,7 +86,9 @@ qs("loginForm").addEventListener("submit", function(ev){
     if (mine && window.QLHT_FB) startSid(mine); // quản lý: mở phiên song song với kiểm tra vai trò
     var first = mine ? ask(mine, true, 12000) : Promise.resolve(null);
     return first.then(function(w){
-      if (w && w.role === "manager") return [w];
+      // v1.0.98: 1 tên có nhiều link -> quản lý vào được tất cả, đổi bằng ô chọn trên thanh đầu trang
+      if (w && w.role === "manager") return scan(users.filter(function(u){ return fold(u.ten) === t && u.link !== mine.link; }), 12000)
+        .then(function(l){ return [w].concat(l.filter(function(x){ return x.role === "manager"; })); });
       if (mine && !w) hint = "Chưa đăng nhập được quyền quản lý.\n" + infos.join("\n");
       var others = users.filter(function(u){ return !mine || u.link !== mine.link; });
       // 2) Giáo viên đã vào máy này trước đó: chỉ hỏi các link đã biết (nhanh); các quản lý mới được thêm ở bước làm mới nền

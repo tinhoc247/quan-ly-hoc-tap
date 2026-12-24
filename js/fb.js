@@ -21,3 +21,14 @@ export function errText(e) {
   if (/unauthorized-domain/.test(c)) return "Tên miền này chưa được thêm vào Authorized domains.";
   return "Lỗi: " + (c || e.message);
 }
+
+// v1.0.98: 1 tài khoản nhiều link app. "link" = link chính (như cũ), "links" = [{ name, link }]
+export const LINK_RE = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
+export function userLinks(u) {
+  const out = [], seen = new Set();
+  for (const x of [...((u && u.links) || []), { name: "", link: u && u.link }]) {
+    const link = String(x.link || "").trim();
+    if (LINK_RE.test(link) && !seen.has(link)) { seen.add(link); out.push({ name: String(x.name || "").trim(), link }); }
+  }
+  return out;
+}

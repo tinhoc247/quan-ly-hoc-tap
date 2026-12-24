@@ -1,8 +1,15 @@
-import { ready, A, F, auth, db, errText } from "./fb.js";
+import { ready, A, F, auth, db, errText, userLinks } from "./fb.js";
 const $ = id => document.getElementById(id);
 const LABEL = { pending: "Chờ duyệt", approved: "Đã duyệt", rejected: "Từ chối", disabled: "Đã khoá" };
 const say = t => { $("msg").textContent = t; };
-let users = [], me = "";
+let users = [], me = "", editing = null; // editing = { id, text }: ô sửa link đang mở
+// Mỗi link là 1 dòng trong "workspaces"; cùng tên thì thêm ~2, ~3... để không ghi đè nhau
+function freeId(used, ten) {
+  let id = encodeURIComponent(ten), n = 1;
+  while (used.has(id)) id = encodeURIComponent(ten) + "~" + ++n;
+  used.add(id);
+  return id;
+}
 
 function el(tag, text, onClick) {
   const n = document.createElement(tag);
@@ -14,12 +21,17 @@ const guard = p => p.catch(e => say(errText(e)));
 // Lưu hồ sơ và đồng bộ danh sách quản lý: chỉ người đã duyệt, có link mới nằm trong danh sách
 async function save(id, data) {
   const old = users.find(u => u.id === id), u = data && { ...old, ...data };
-  const ref = name => F.doc(db, "workspaces", encodeURIComponent(name));
   try {
-    const batch = F.writeBatch(db), mine = F.doc(db, "users", id);
+    const batch = F.writeBatch(db), mine = F.doc(db, "users", id), used = new Set();
     data ? batch.update(mine, data) : batch.delete(mine);
-    if (old.link) batch.delete(ref(old.ten));
-    if (u && u.link && u.status === "approved") batch.set(ref(u.ten), { ten: u.ten, team: "", link: u.link });
+    const oldLinks = userLinks(old).map(x => x.link);
+    (await F.getDocs(F.collection(db, "workspaces"))).forEach(d => {
+      const w = d.data();
+      if (w.ten === old.ten && oldLinks.includes(w.link)) batch.delete(d.ref);
+      else used.add(d.id);
+    });
+    if (u && u.status === "approved")
+      userLinks(u).forEach(x => batch.set(F.doc(db, "workspaces", freeId(used, u.ten)), { ten: u.ten, team: x.name, link: x.link }));
     await batch.commit();
     await loadWs();
   } catch (e) { say(errText(e)); }
@@ -43,15 +55,30 @@ function render() {
     const tag = el("span", LABEL[u.status] || u.status); tag.className = "tag";
     name.append(el("b", u.ten), tag);
     info.append(name, el("small", u.email + (self ? " (bạn)" : "")));
-    if (u.link) info.append(el("small", "🔗 Quản lý: " + u.link));
+    userLinks(u).forEach(x => info.append(el("small", "🔗 " + (x.name ? x.name + ": " : "Quản lý: ") + x.link)));
     const btn = (t, fn) => act.append(el("button", t, fn));
     btn("✏️ Sửa tên", () => { const t = prompt("Họ tên (đúng như tên được phân công):", u.ten); if (t && t.trim()) save(u.id, { ten: t.trim() }); });
-    btn("🔗 Link app", () => {
-      const l = prompt("Link app của quản lý (để trống nếu là giáo viên):", u.link || "");
-      if (l === null) return;
-      if (l.trim() && !isLink(l.trim())) return say("Link phải có dạng .../exec");
-      save(u.id, { link: l.trim() });
-    });
+    btn("🔗 Link app", () => { editing = { id: u.id, text: userLinks(u).map(x => x.name ? x.name + " | " + x.link : x.link).join("\n") }; render(); });
+    if (editing && editing.id === u.id) {
+      const box = el("div"), area = el("textarea");
+      box.style.width = "100%";
+      area.rows = 5; area.style.cssText = "width:100%;box-sizing:border-box";
+      area.value = editing.text;
+      area.placeholder = "Mỗi dòng 1 link: Tên trường | https://script.google.com/macros/s/.../exec (dòng đầu là link chính)";
+      area.addEventListener("input", () => { editing.text = area.value; });
+      box.append(area, el("button", "💾 Lưu link", () => {
+        const links = [];
+        for (const line of editing.text.split("\n").map(x => x.trim()).filter(Boolean)) {
+          const link = (line.match(/https:\/\/\S+/) || [""])[0];
+          if (!isLink(link)) return say("Link không đúng dạng .../exec: " + line);
+          if (!links.some(x => x.link === link)) links.push({ name: line.replace(link, "").replace(/[\s|:]+$|^[\s|:]+/g, ""), link });
+        }
+        editing = null;
+        save(u.id, { link: links[0] ? links[0].link : "", links });
+      }), el("button", "Huỷ", () => { editing = null; render(); }));
+      act.append(box);
+      act.style.width = "100%";
+    }
     if (!self) {
       if (u.status !== "approved") btn(u.status === "disabled" ? "🔓 Mở khoá" : "✅ Duyệt", () => save(u.id, { status: "approved" }));
       if (u.status === "pending") btn("✖ Từ chối", () => save(u.id, { status: "rejected" }));
@@ -126,9 +153,9 @@ $("wsSave").addEventListener("click", async () => {
   if (bad) return say("Dòng \"" + (bad.ten || bad.link) + "\" thiếu tên hoặc link không đúng dạng .../exec.");
   if (!rows.length && !confirm("Danh sách trống, xoá hết quản lý?")) return;
   try {
-    const batch = F.writeBatch(db);
+    const batch = F.writeBatch(db), used = new Set();
     (await F.getDocs(F.collection(db, "workspaces"))).forEach(d => batch.delete(d.ref));
-    rows.forEach(u => batch.set(F.doc(db, "workspaces", encodeURIComponent(u.ten)), u));
+    rows.forEach(u => batch.set(F.doc(db, "workspaces", freeId(used, u.ten)), u));
     await batch.commit();
     await loadWs();
   } catch (e) { say(errText(e)); $("wsMsg").textContent = errText(e); }

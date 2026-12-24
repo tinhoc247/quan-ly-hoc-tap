@@ -1,4 +1,4 @@
-import { ready, A, F, auth, db, errText } from "./fb.js";
+import { ready, A, F, auth, db, errText, userLinks } from "./fb.js";
 const $ = id => document.getElementById(id);
 const STATE = { pending: "Tài khoản đang chờ quản trị duyệt.", rejected: "Tài khoản đã bị từ chối.", disabled: "Tài khoản đã bị khoá." };
 const say = (t, ok) => { const m = $("fbMsg"); m.textContent = t; m.style.color = ok ? "#067647" : "#b42318"; };
@@ -45,8 +45,8 @@ if (ready) {
     const [ws, token] = await Promise.all([F.getDocs(F.collection(db, "workspaces")), cred.user.getIdToken()]);
     // v1.0.97: tài khoản tạo trên Web IC3 có link app nhưng có thể chưa nằm trong "workspaces" -> tự thêm link của chính mình
     // (danh sách trống thì để trống, để còn đọc sheet Danh sách user như cũ)
-    const list = ws.docs.map(d => d.data()), link = String(u.link || "").trim();
-    if (list.length && validLink(link) && !list.some(w => w.link === link)) list.push({ ten, team: "", link });
+    const list = ws.docs.map(d => d.data()), own = userLinks(u);
+    if (list.length) own.forEach(x => { if (!list.some(w => w.link === x.link)) list.push({ ten, team: x.name, link: x.link }); });
     sessionStorage.setItem("qlht_users", JSON.stringify(list));
     sessionStorage.setItem("qlht_token", token);
     sessionStorage.setItem("qlht_admin", u.role === "admin" ? "1" : "");
