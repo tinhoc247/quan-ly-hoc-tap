@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quản trị tài khoản</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/table.css" />
+<style>
+.wsrow{display:grid;grid-template-columns:2fr 1fr 4fr auto;gap:6px;margin-bottom:6px}.wsrow input{min-width:0;width:100%;box-sizing:border-box}
+@media(max-width:600px){.wsrow{grid-template-columns:1fr 1fr}}
+main{max-width:900px;margin:0 auto;padding:16px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+#stats button{background:#fff;color:#1c2333;border:2px solid #dde3ee;border-radius:12px;padding:10px}
+#stats button.on{border-color:#2f6fed;background:#eaf1ff}
+#stats b{display:block;font-size:24px}
+#q{width:100%;box-sizing:border-box;margin-bottom:12px}
+.card{background:#fff;color:#1c2333;border:1px solid #dde3ee;border-left:6px solid #999;border-radius:12px;padding:12px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.card small{display:block;color:#5b6475;overflow-wrap:anywhere}
+.tag{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;margin-left:6px;background:#eee}
+.pending{border-left-color:#f0a020}.pending .tag{background:#fff0d6}
+.approved{border-left-color:#1e9e5a}.approved .tag{background:#dcf5e7}
+.rejected,.disabled{border-left-color:#d64545}.rejected .tag,.disabled .tag{background:#fde3e3}
+.card button,.card select{margin:2px;width:auto}
+</style>
+</head>
+<body class="role-admin">
+<header><h1>🛡️ Quản trị tài khoản đăng nhập</h1></header>
+<main>
+  <form id="f"><input id="e" type="email" placeholder="Email quản trị" required /> <input id="p" type="password" placeholder="Mật khẩu" required /> <button>Đăng nhập</button> <button type="button" id="g">Đăng nhập bằng Google</button></form>
+  <p id="msg" role="status"></p>
+  <div id="area" hidden>
+    <section id="wsBox">
+      <h3>Danh sách quản lý</h3>
+      <p>Gõ vào từng ô, hoặc bấm ô Tên rồi dán (Ctrl+V) cả khối Tên → Link chép từ sheet.</p>
+      <div id="wsRows"></div>
+      <button type="button" id="wsAdd">+ Thêm dòng</button> <button type="button" id="wsSave">💾 Lưu danh sách</button> <span id="wsMsg"></span>
+    </section>
+    <h3>Tài khoản</h3>
+    <div id="stats"></div>
+    <input id="q" placeholder="🔍 Tìm tên hoặc email" />
+    <div id="rows"></div>
+  </div>
+  <p><a href="index.html">← Về trang đăng nhập</a></p>
+</main>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>

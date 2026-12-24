@@ -1,0 +1,44 @@
+/* Nhật ký nhận lớp / trả lớp */
+  .hv-scope{margin:2px 0 10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .hv-scope b{font-size:14px}
+  .hv-scope label{margin:0 0 0 auto;font-weight:400;display:inline-flex;gap:6px;align-items:center;color:var(--text)}
+  .hv-scope input{width:auto;min-width:0;accent-color:var(--blue)}
+  .hv-form{border:1px solid var(--border);border-radius:10px;background:#f7f9fe;padding:10px 12px;margin-bottom:12px}
+  .hv-form .form-grid{margin-bottom:10px}
+  .hv-form-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .hv-table{width:100%;max-width:100%;border-collapse:collapse;font-size:13.5px}
+  .hv-table th,.hv-table td{border-bottom:1px solid var(--border);padding:7px 8px;text-align:left;vertical-align:middle}
+  .hv-table th{background:#eef2fb;font-weight:700;white-space:nowrap}
+  .hv-table td input{width:100%;min-width:130px}
+  .hv-act{white-space:nowrap;text-align:right!important}
+  .hv-act button{padding:3px 9px;font-size:12.5px}
+  .hv-open{display:inline-block;background:#e6f6ec;color:#0a7a3d;border-radius:999px;padding:1px 10px;font-weight:700;font-size:12.5px}
+  .hv-edit{background:#fff8e6}
+
+  .hv-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+  .hv-tools button{padding:5px 12px;font-size:13px}
+  .hv-tools .hv-danger{margin-left:auto;color:#b42318;background:#fdecea;border-color:#f6c9c4}
+  .hv-chk{width:34px;text-align:center!important}
+  .hv-chk input{width:auto;min-width:0;accent-color:var(--blue)}
+/* Thanh nút Xóa / Đồng bộ luôn dính ở đầu khung khi cuộn danh sách dài */
+.hv-page .hv-tools{position:sticky;top:-16px;z-index:6;background:#fff;padding:10px 0;margin:0 0 8px;border-bottom:1px solid var(--border)}
+
+/* Thu gọn cột ô tích (trước đây bị kéo rộng vì quy tắc input 100%) và để bảng vừa khung, không cuộn ngang */
+.hv-table .hv-chk{width:1%;padding:7px 6px;text-align:center!important}
+.hv-table .hv-chk input{width:auto;min-width:0;margin:0;vertical-align:middle}
+.hv-table td{word-break:break-word}
+.hv-table td.hv-chk+td{white-space:nowrap}
+.hv-page .scroll{overflow-x:visible}
+.hv-table .hv-edit td input{min-width:150px}
+
+/* Cột ghi chú tự xuống dòng, các cột khác vừa nội dung */
+.hv-table td.hv-note{white-space:normal;min-width:140px;max-width:320px}
+.hv-table th,.hv-table td{padding:7px 12px}
+.hv-table .hv-chk{padding:7px 6px}
+
+/* Canh giữa, nền giãn thoáng; bảng rộng thì cuộn ngang trong khung thay vì tràn ra ngoài */
+.hv-page .scroll{overflow-x:auto}
+.hv-table th,.hv-table td{padding:10px 18px;text-align:center}
+.hv-table td.hv-note{text-align:center}
+.hv-table .hv-chk{padding:10px 8px}
+.hv-table .hv-edit td input{text-align:center}

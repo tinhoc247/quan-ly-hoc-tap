@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bàn giao tài liệu — Hệ thống quản lý học tập</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/table.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/layout.css" />
+<link rel="stylesheet" href="css/chatbot.css" />
+<link rel="stylesheet" href="css/icons.css" />
+</head>
+<body data-page="docs">
+<main>
+<section class="content">
+  <div class="card page-card docs-page">
+    <h2 class="page-title">📚 Bàn giao tài liệu</h2>
+    <div class="docs-add" id="docsAdd" style="display:none">
+      <input id="docTitle" placeholder="Tiêu đề (vd: Lịch thi tháng 12)" maxlength="120" />
+      <input id="docUrl" placeholder="Dán link https://… (Google Sheets, Docs, Drive, YouTube…)" />
+      <button type="button" class="secondary" id="docWho" title="Chọn giáo viên được xem tài liệu này (không chọn = mọi giáo viên)">👥 Chọn giáo viên</button>
+      <button type="button" id="docAddBtn">＋ Thêm</button>
+    </div>
+    <div class="hint" id="docsMsg" role="status"></div>
+    <div id="docsList"></div>
+  </div>
+  <div class="card page-card docs-page notes-page">
+    <div class="notes-head">
+      <h2 class="page-title">📝 Ghi chú / Thông báo</h2>
+      <button type="button" id="noteNew" style="display:none">＋ Soạn ghi chú</button>
+    </div>
+    <div class="hint" id="notesMsg" role="status"></div>
+    <div id="notesList"></div>
+  </div>
+</section>
+</main>
+
+<div class="modal-bg" id="noteBg" style="display:none">
+  <div class="modal note-modal" role="dialog" aria-modal="true" aria-labelledby="noteHd">
+    <h2 id="noteHd">Soạn ghi chú</h2>
+    <input id="noteTitle" maxlength="120" placeholder="Tiêu đề thông báo (vd: Tài khoản K12 Online)" />
+    <div class="note-tools" id="noteTools">
+      <button type="button" data-c="bold" title="Đậm"><b>B</b></button>
+      <button type="button" data-c="italic" title="Nghiêng"><i>I</i></button>
+      <button type="button" data-c="underline" title="Gạch chân"><u>U</u></button>
+      <button type="button" data-c="strikeThrough" title="Gạch ngang"><s>S</s></button>
+      <select id="noteBlock" title="Kiểu đoạn"><option value="p">Đoạn thường</option><option value="h2">Tiêu đề lớn</option><option value="h3">Tiêu đề nhỏ</option></select>
+      <button type="button" data-c="insertUnorderedList" title="Danh sách chấm">• Danh sách</button>
+      <button type="button" data-c="insertOrderedList" title="Danh sách số">1. Danh sách</button>
+      <button type="button" data-c="justifyLeft" title="Căn trái">⇤</button>
+      <button type="button" data-c="justifyCenter" title="Căn giữa">↔</button>
+      <button type="button" data-c="justifyRight" title="Căn phải">⇥</button>
+      <label class="note-color" title="Màu chữ"><span>A</span><input type="color" id="noteFg" value="#c62828" /></label>
+      <label class="note-color" title="Tô nền chữ"><span>🖍</span><input type="color" id="noteHl" value="#fff2a8" /></label>
+      <button type="button" data-c="link" title="Chèn link">🔗 Link</button>
+      <button type="button" data-c="unlink" title="Bỏ link">Bỏ link</button>
+      <button type="button" data-c="removeFormat" title="Xóa định dạng phần đã chọn">🧹</button>
+      <button type="button" data-c="undo" title="Hoàn tác">↶</button>
+      <button type="button" data-c="redo" title="Làm lại">↷</button>
+    </div>
+    <div id="noteEd" class="note-ed" contenteditable="true" spellcheck="true" lang="vi" data-ph="Gõ nội dung, hoặc dán (Ctrl+V) từ Word, Google Docs, trang web — giữ được chữ đậm, màu, bảng, link."></div>
+    <div class="note-foot">
+      <button type="button" class="secondary" id="noteWho" title="Chọn giáo viên nhận ghi chú (không chọn = mọi giáo viên)">👥 Chọn giáo viên</button>
+      <span class="hint" id="noteCnt"></span>
+      <span class="note-sp"></span>
+      <button type="button" class="secondary" id="noteCancel">Hủy</button>
+      <button type="button" id="noteSave">Lưu &amp; gửi</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="embedBg" style="display:none">
+  <div class="modal modal-wide">
+    <div class="att-head">
+      <h2 id="embedTitle">Tài liệu</h2>
+      <a id="embedOpen" class="emb-open" href="#" target="_blank" rel="noopener">↗ Mở trong tab mới</a>
+      <button type="button" id="embedClose" style="margin-left:auto">✕ Đóng</button>
+    </div>
+    <div class="emb-body"><iframe id="embedFrame" title="Tài liệu" referrerpolicy="no-referrer" allow="clipboard-write"></iframe></div>
+  </div>
+</div>
+
+<script src="js/icons.js"></script>
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/users.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/docs.js"></script>
+<script src="js/notes.js"></script>
+<script src="js/main.js"></script>
+<script src="js/chatbot.js"></script>
+</body>
+</html>

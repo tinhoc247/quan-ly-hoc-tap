@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Bàn giao lớp — Hệ thống quản lý học tập</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/table.css" />
+<link rel="stylesheet" href="css/components.css" />
+<link rel="stylesheet" href="css/layout.css" />
+<link rel="stylesheet" href="css/assign.css" />
+<link rel="stylesheet" href="css/chatbot.css" />
+<link rel="stylesheet" href="css/icons.css" />
+</head>
+<body data-page="assign" data-mgr="1">
+<main>
+<section class="content">
+  <div class="card page-card">
+    <h2 class="page-title">Bàn giao lớp</h2>
+    <div class="as-tabs">
+      <button type="button" class="as-tab active" data-tab="assign">🧑‍🏫 Bàn giao</button>
+      <button type="button" class="as-tab" data-tab="list">📝 Đã bàn giao (sửa / xóa)</button>
+    </div>
+
+    <div id="asPaneAssign">
+      <label for="asTeacher">Giáo viên (mỗi lần 1 người) <span class="tip" tabindex="0" role="img" aria-label="Nhập (hoặc chọn) tên giáo viên, rồi chọn trường và tích các lớp bàn giao. Bỏ tích để gỡ phân công. Không bao giờ ghi trùng một giáo viên hai lần vào cùng lớp. Giáo viên chỉ thấy và điểm danh được các lớp đã tích. Phân công / gỡ / đổi giáo viên sẽ tự ghi vào Nhật ký nhận lớp." data-tip="Nhập (hoặc chọn) tên giáo viên, rồi chọn trường và tích các lớp bàn giao. Bỏ tích để gỡ phân công. Không bao giờ ghi trùng một giáo viên hai lần vào cùng lớp. Giáo viên chỉ thấy và điểm danh được các lớp đã tích. Phân công / gỡ / đổi giáo viên sẽ tự ghi vào Nhật ký nhận lớp.">i</span></label>
+      <div class="as-combo">
+        <input id="asTeacher" placeholder="Họ và tên giáo viên..." autocomplete="off" role="combobox" aria-expanded="false" aria-controls="asTeacherMenu" />
+        <button type="button" class="secondary as-arrow" id="asTeacherToggle" title="Chọn giáo viên đã lưu" aria-label="Chọn giáo viên đã lưu">▾</button>
+        <button type="button" class="secondary" id="asTeacherNew" title="Nhập tên giáo viên mới">➕ Giáo viên mới</button>
+        <div class="as-menu" id="asTeacherMenu" role="listbox" hidden></div>
+      </div>
+      <div class="as-sub">
+        <label><input type="checkbox" id="asSubOn" /> Dạy thay (cấp quyền điểm danh theo ngày)</label>
+        <span id="asSubDates" style="display:none">Từ <input type="date" id="asSubFrom" /> đến hết <input type="date" id="asSubTo" /></span>
+      </div>
+      <label for="asSchool" style="margin-top:10px">Trường</label>
+      <div class="row">
+        <select id="asSchool" style="flex:1" aria-label="Chọn trường"></select>
+        <button class="secondary" id="asAll" type="button" title="Chọn mọi lớp của trường đang hiện">Chọn cả trường</button>
+        <button class="secondary" id="asNone" type="button" title="Bỏ chọn mọi lớp của trường đang hiện">Bỏ chọn trường</button>
+      </div>
+      <div class="hint" id="asPicked" style="margin-top:6px"></div>
+      <div id="asTree"><div class="empty">Đang tải...</div></div>
+      <div class="as-confirm" id="asConfirm" style="display:none"></div>
+      <div class="as-bar">
+        <button id="asSave" type="button">✅ Xác nhận</button>
+        <span class="hint" id="asMsg" style="flex-basis:100%"></span>
+      </div>
+    </div>
+
+    <div id="asPaneList" style="display:none">
+      <div style="display:flex;gap:8px;align-items:center"><input id="asListSearch" placeholder="Lọc theo giáo viên / trường / lớp..." style="flex:1" /><span class="tip" tabindex="0" role="img" aria-label="Danh sách giáo viên và các lớp đã được phân công. ✎ trên tên giáo viên: sửa tên (áp dụng mọi lớp). ✎ trên một lớp: đổi sang giáo viên khác. ✕: gỡ khỏi lớp. Thay đổi có hiệu lực ngay và tự ghi vào Nhật ký nhận lớp." data-tip="Danh sách giáo viên và các lớp đã được phân công. ✎ trên tên giáo viên: sửa tên (áp dụng mọi lớp). ✎ trên một lớp: đổi sang giáo viên khác. ✕: gỡ khỏi lớp. Thay đổi có hiệu lực ngay và tự ghi vào Nhật ký nhận lớp.">i</span></div>
+      <div id="asList"><div class="empty">Đang tải...</div></div>
+      <div class="hint" id="asListMsg" style="margin-top:10px"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script src="js/icons.js"></script>
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/users.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/assign.js"></script>
+<script src="js/main.js"></script>
+<script src="js/chatbot.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+/* Biến màu, reset, nút, ô nhập */
+  :root{
+    --blue:#2f6fed; --blue-dark:#1f4fc4; --bg:#f3f6fb; --card:#ffffff;
+    --border:#dbe2ee; --text:#1e2433; --mute:#6b7688;
+    --gold:#FFE699; --green:#C6E0B4; --blue2:#BDD7EE; --red:#F4CCCC; --green2:#E2EFDA;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:linear-gradient(135deg,var(--blue),var(--blue-dark));color:#fff;padding:18px 20px}
+  header h1{margin:0;font-size:20px}
+  header p{margin:4px 0 0;opacity:.85;font-size:13px}
+  main{max-width:1200px;margin:0 auto;padding:18px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+  label{display:block;font-weight:600;font-size:12.5px;color:var(--mute);margin-bottom:4px}
+  select,input{font:inherit;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;min-width:180px}
+  button{font:inherit;padding:8px 14px;border:none;border-radius:8px;background:var(--blue);color:#fff;cursor:pointer}
+  button.secondary{background:#eef2fb;color:var(--blue-dark)}
+  button.danger{background:#fde8e8;color:#b42318}
+  button:disabled{opacity:.5;cursor:default}
+
+/* Chuyển trang mượt (Chrome/Edge): header + menu đứng yên, nội dung chuyển mờ nhanh */
+@view-transition{navigation:auto}
+.topbar{view-transition-name:topbar}
+.navbar{view-transition-name:navbar}
+::view-transition-group(topbar),::view-transition-group(navbar){animation-duration:0s}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.14s}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
+/* Số đỏ trên menu: số tài liệu / ghi chú mới chưa xem */
+.nav-btn .nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:7px;border-radius:999px;background:#e53935;color:#fff;font:700 12px/1 Arial,sans-serif;vertical-align:super;box-shadow:0 0 0 2px #fff;animation:nbPulse 1.6s ease-in-out infinite}
+.nav-btn.active .nav-count{box-shadow:0 0 0 2px #2f6fed}
+@keyframes nbPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+@media (prefers-reduced-motion:reduce){.nav-btn .nav-count{animation:none}}
+
+/* Hiệu ứng đang tải giữa màn hình */
+.page-loader{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.82);backdrop-filter:blur(2px);transition:opacity .12s ease}
+.page-loader.pl-hide{opacity:0;pointer-events:none}
+.pl-box{display:flex;flex-direction:column;align-items:center;gap:14px}
+.pl-spin{width:48px;height:48px;border-radius:50%;border:5px solid #dbe4fb;border-top-color:#2f6fed;animation:plSpin .8s linear infinite}
+.pl-txt{font-weight:600;color:#2f6fed;font-size:14px}
+@keyframes plSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pl-spin{animation-duration:2s}}
+
+/* Thông báo xong (uiToast): thanh xanh giữa phía trên màn hình */
+.ui-toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:100000;display:flex;align-items:center;gap:10px;max-width:min(92vw,560px);padding:12px 14px 12px 16px;border-radius:12px;background:#e6f4ea;color:#0b5c2a;border:1px solid #9bd3ae;box-shadow:0 8px 24px rgba(0,0,0,.18);font-weight:600;font-size:14px;animation:toastIn .25s ease}
+.ui-toast-ic{font-size:18px}
+.ui-toast-msg{flex:1}
+.ui-toast-x{background:transparent;color:#0b5c2a;border:0;font-size:20px;line-height:1;padding:0 4px;cursor:pointer}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (prefers-reduced-motion:reduce){.ui-toast{animation:none}}
+
+/* Trang Quản lý học sinh: bạn chỉ có trong dữ liệu điểm (chưa có trong danh sách) */
+.extra-hint{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fff7e0;border:1px solid #f0d58a;color:#7a5200;font-size:13px;line-height:1.5}
+.extra-tag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#fff1c2;color:#7a5200;font-size:11px;font-weight:700;vertical-align:middle}
+
+/* v1.0.94: màu theo vai trò + giao diện mới */
+body.role-teacher{--blue:#0f7a5a;--blue-dark:#0a5c43}
+body.role-admin{--blue:#6b3fa0;--blue-dark:#4f2c7a}
+.who .role-tag{display:inline-block;white-space:nowrap;background:#fff;color:var(--blue-dark);font-size:12.5px;font-weight:700;padding:3px 10px}
+button,select,input{border-radius:10px}
+button{font-weight:600;transition:filter .15s}
+button:not(:disabled):hover{filter:brightness(1.08)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:2px}
+.card{border-radius:16px;box-shadow:0 2px 10px rgba(30,36,51,.05)}
