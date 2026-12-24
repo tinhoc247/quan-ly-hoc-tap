@@ -49,7 +49,7 @@ qs("loginForm").addEventListener("submit", function(ev){
   if (!ten) { qs("loginMsg").textContent = "Vui lòng nhập tên."; return; }
   // v1.0.90: đăng nhập giáo viên (chỉ gõ tên) không được dùng lại token/danh sách còn sót của tài khoản quản lý trong tab này
   if (!window.QLHT_FB) { try { ["qlht_token","qlht_admin","qlht_users"].forEach(function(k){ sessionStorage.removeItem(k); }); } catch (e) {} }
-  qs("loginBtn").disabled = true; qs("loginBtn").textContent = "Đang kiểm tra...";
+  qs("loginBtn").disabled = true; qs("loginBtn").textContent = "⏳ Đang kiểm tra...";
   qs("loginMsg").textContent = "";
   var t = fold(ten), hint = "", scanned = false;
 
@@ -68,7 +68,12 @@ qs("loginForm").addEventListener("submit", function(ev){
             if (r && r.needFb) infos.push(r.message); // v1.0.90: tên này là quản lý -> phải đăng nhập bằng tài khoản
             else if (!r || r.status !== "ok") infos.push(/permission/i.test((r && r.message) || "") ? "Apps Script chưa được cấp quyền đọc sheet Danh sách user. Trong trình soạn Apps Script: chọn hàm authorizeApp → Run → Review permissions → Allow, rồi Deploy → New version." : "Apps Script báo: " + ((r && r.message) || "không rõ") + " (thường do chưa dán Code.gs mới và Deploy New version).");
             else if (r.error) infos.push(/permission/i.test(r.error) ? "Code.gs v" + (r.version||"?") + " chưa được cấp quyền đọc sheet Danh sách user. Trong trình soạn Apps Script: chọn hàm authorizeApp → Run → Review permissions → Allow, rồi Deploy → New version." : "Code.gs v" + (r.version||"?") + " lỗi khi đọc sheet Danh sách user: " + r.error + " (hãy chạy thử hàm appWhoAmI/doGet trong trình soạn Apps Script để cấp quyền).");
-            else infos.push("Code.gs v" + (r.version||"?") + " không nhận ra bạn là chủ link này: script thấy ID \"" + (r.self||"") + "\", sheet ghi ID \"" + idOf(u.link) + "\" (khác nhau -> điền ID đúng vào APP_SELF_DEPLOYMENT_ID).");
+            else { // v1.0.96: thông báo ngắn, đúng nguyên nhân, mỗi ý một dòng
+              var id = idOf(u.link), cut = function(x){ return x ? x.slice(0,8) + "…" + x.slice(-6) : "(trống)"; };
+              infos.push((r.self || "") !== id
+                ? "Mã link không khớp (Code.gs v" + (r.version||"?") + ").\n• Apps Script: " + cut(r.self) + "\n• Trong hồ sơ: " + cut(id) + "\nCách sửa: chép mã đúng của link vào APP_SELF_DEPLOYMENT_ID, rồi Deploy → New version."
+                : "Apps Script chưa nhận tên này là chủ link.\nCách sửa: trong sheet Danh sách user, kiểm tra dòng của bạn: cột “Tên” đúng với họ tên đăng ký, cột “Link” đúng link /exec đang dùng. Đợi 1 phút rồi đăng nhập lại.");
+            }
           }
           return null;
         })
@@ -82,7 +87,7 @@ qs("loginForm").addEventListener("submit", function(ev){
     var first = mine ? ask(mine, true, 12000) : Promise.resolve(null);
     return first.then(function(w){
       if (w && w.role === "manager") return [w];
-      if (mine && !w) hint = "Tên có trong danh sách nhưng đăng nhập quản lý thất bại: " + infos.join(" ") + " ";
+      if (mine && !w) hint = "Chưa đăng nhập được quyền quản lý.\n" + infos.join("\n");
       var others = users.filter(function(u){ return !mine || u.link !== mine.link; });
       // 2) Giáo viên đã vào máy này trước đó: chỉ hỏi các link đã biết (nhanh); các quản lý mới được thêm ở bước làm mới nền
       var known = {}; if (useCache) wcGet(t).forEach(function(c){ known[c.link] = 1; });
@@ -120,7 +125,7 @@ qs("loginForm").addEventListener("submit", function(ev){
     return full();
   }).then(function(res){
     var list = res.list;
-    if (!list.length) { qs("loginMsg").textContent = "" + (res.hint || ("Không tìm thấy tên \"" + ten + "\" trong danh sách. Kiểm tra lại chính tả.")); return; }
+    if (!list.length) { qs("loginMsg").textContent = "❌ " + (res.hint || ("Không tìm thấy tên \"" + ten + "\" trong danh sách. Kiểm tra lại chính tả.")); return; }
     AUTH = { ten: ten, workspaces: list, ws: 0 };
     saveAuth();
     wcSet(t, list);
@@ -128,6 +133,6 @@ qs("loginForm").addEventListener("submit", function(ev){
     if (scanned) { try { sessionStorage.setItem("ketqua_wsck:" + t, String(Date.now())); } catch (e) {} }
     try { localStorage.setItem("ketqua_login_evt", JSON.stringify({ ten: ten, t: Date.now() })); } catch (e) {} // báo cho các tab khác của trình duyệt này biết để tự kiểm tra phiên
     location.href = nextPage;
-  }).catch(function(err){ qs("loginMsg").textContent = "" + (err.message || err); })
+  }).catch(function(err){ qs("loginMsg").textContent = "⚠️ " + (err.message || err); })
     .then(function(){ qs("loginBtn").disabled = false; qs("loginBtn").textContent = "Vào hệ thống"; });
 });

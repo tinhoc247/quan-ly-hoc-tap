@@ -1,206 +1,22 @@
-/* Trang đăng nhập: cột trái giới thiệu (sáng, vui mắt) + cột phải form. Vừa một màn hình, không cuộn trên máy tính.
-   Màu đổi theo vai trò: giáo viên = xanh lá, quản lý = xanh dương. Chữ: Baloo 2 (tiêu đề), Dancing Script (câu chào), Be Vietnam Pro (nội dung). */
-.login-bg{
-  --acc:#13805f;--acc-d:#0c5d45;--deep:#0d4f3d;--tint:#dff2e8;--tint2:#fff4dc;--line:#d6e3db;--ink:#15302a;--soft:#586b63;--orange:#e8770e;
-  --f-body:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --f-head:"Baloo 2","Be Vietnam Pro",system-ui,sans-serif;
-  --f-script:"Dancing Script","Segoe Script","Brush Script MT",cursive;
-  position:fixed;inset:0;z-index:100;overflow:auto;
-  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
-  font-family:var(--f-body);font-size:15px;line-height:1.5;color:var(--ink);
-  background:radial-gradient(900px 520px at 100% 0,var(--tint),transparent 62%),#fbfcfb;
-}
-.login-bg:has([data-role="manager"]){--acc:#2f6fed;--acc-d:#1f4fc4;--deep:#173e9a;--tint:#e4ecfd}
-.login-bg button,.login-bg input,.login-bg a{font-family:var(--f-body)}
-
-/* ---------- Cột trái ---------- */
-.showcase{
-  margin:14px 0 14px 14px;border-radius:30px;padding:30px 40px 24px;min-height:0;
-  display:flex;flex-direction:column;gap:10px;overflow:hidden;color:var(--ink);
-  background:
-    radial-gradient(420px 300px at 92% 8%,rgba(255,214,102,.45),transparent 70%),
-    radial-gradient(460px 360px at 0% 100%,rgba(255,255,255,.75),transparent 70%),
-    linear-gradient(165deg,#fff9e9 0%,#e9f6ee 52%,#d3ecdf 100%);
-}
-.login-bg:has([data-role="manager"]) .showcase{background:
-    radial-gradient(420px 300px at 92% 8%,rgba(255,214,102,.4),transparent 70%),
-    radial-gradient(460px 360px at 0% 100%,rgba(255,255,255,.75),transparent 70%),
-    linear-gradient(165deg,#fff9e9 0%,#e8effd 52%,#d2e0fb 100%)}
-.brand{display:flex;align-items:center;gap:10px;font:700 19px/1 var(--f-head);color:var(--deep)}
-.brand .mark{width:38px;height:38px;flex:none;filter:drop-shadow(0 4px 8px rgba(13,79,61,.18))}
-.pitch h2{margin:6px 0 0;font:700 clamp(36px,3.9vw,58px)/1.02 var(--f-script);letter-spacing:-.2px}
-.pitch h2 span{display:block}
-.pitch .l1{color:var(--acc-d)}
-.pitch .l2{color:var(--orange);margin-left:.7em}
-.pitch p{margin:12px 0 0;max-width:30em;font-size:16px;line-height:1.55;color:var(--soft)}
-.art-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-.art{max-width:100%;max-height:100%;width:auto;height:100%;display:block;overflow:visible}
-.feats{
-  list-style:none;margin:0;padding:14px 18px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;
-  background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.9);border-radius:20px;backdrop-filter:blur(6px);
-  box-shadow:0 10px 30px -16px rgba(13,79,61,.3);
-}
-.feats li{display:flex;align-items:center;gap:11px;min-width:0}
-.feats svg{width:38px;height:38px;flex:none;padding:9px;border-radius:12px;background:var(--tint);color:var(--acc-d)}
-.feats li:nth-child(2) svg{background:var(--tint2);color:#b8650a}
-.feats b{display:block;font:700 15px/1.2 var(--f-head)}
-.feats span{display:block;font-size:12.5px;line-height:1.35;color:var(--soft)}
-
-/* ---------- Cột phải ---------- */
-.stage{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 24px;min-height:0}
-.brand-sm{display:none;margin-bottom:14px}
-.ver{position:absolute;bottom:12px;right:16px;z-index:2;font-size:12px;color:var(--soft);background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 11px}
-.ver:empty{display:none}
-.login-card{
-  width:100%;max-width:460px;background:#fff;border:1px solid var(--line);border-radius:28px;padding:30px 34px 26px;
-  box-shadow:0 1px 2px rgba(21,48,42,.05),0 28px 60px -22px rgba(21,48,42,.25);
-}
-.head h1{margin:0;font:800 38px/1.1 var(--f-head);letter-spacing:-.3px;color:var(--deep);text-align:center}
-.head p{margin:8px 0 0;text-align:center;font-size:14.5px;line-height:1.5;color:var(--soft);text-wrap:balance}
-
-/* thẻ chọn vai trò */
-.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:20px 0 18px;padding:4px;background:#edf3ef;border-radius:15px}
-.roles>*{
-  display:flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 6px;border:0;border-radius:11px;
-  background:transparent;color:var(--soft);font-family:var(--f-body);font-size:14px;font-weight:600;line-height:1;text-decoration:none;cursor:pointer;
-  transition:background .15s,color .15s,box-shadow .15s;
-}
-.roles svg{width:17px;height:17px;flex:none}
-.roles b{font:inherit;font-weight:600}
-.roles>*:hover{color:var(--ink)}
-.roles [aria-pressed="true"]{background:#fff;color:var(--acc-d);box-shadow:0 2px 6px rgba(21,48,42,.15)}
-.roles>*:disabled{opacity:.45;cursor:default}
-
-/* form */
-.login-box{display:grid;gap:14px}
-.fld label{display:block;margin:0 0 6px;font-size:14px;font-weight:600;color:var(--ink)}
-.lrow{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.login-box input{
-  width:100%;min-width:0;height:50px;margin:0;padding:0 16px;border:1px solid var(--line);border-radius:14px;background:#fff;
-  font-family:var(--f-body);font-size:15.5px;font-weight:400;color:var(--ink);transition:border-color .15s,box-shadow .15s;
-}
-.login-box input::placeholder{color:#8a9a93}
-.login-box input:hover{border-color:#b9cbc2}
-.login-box input:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 18%,transparent)}
-.pw{position:relative}
-.pw input{padding-right:50px}
-.eye{position:absolute;top:0;right:0;width:50px;height:50px;padding:0;border:0;background:transparent;color:#6f8179;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:14px}
-.eye svg{width:21px;height:21px}
-.eye:hover{color:var(--acc-d)}
-.eye[aria-pressed="true"]{color:var(--acc)}
-
-.msg{min-height:20px;margin:-4px 0;font-size:13.5px;line-height:1.45;color:#b42318}
-.btn-main{
-  height:52px;padding:0 18px;border:0;border-radius:14px;color:#fff;font-family:var(--f-head);font-size:18px;font-weight:700;line-height:1;cursor:pointer;
-  background:linear-gradient(180deg,var(--acc),var(--acc-d));box-shadow:0 10px 20px -8px color-mix(in srgb,var(--acc-d) 70%,transparent);
-  transition:transform .12s,box-shadow .15s;
-}
-.btn-main:disabled{opacity:.6;cursor:default}
-.btn-google{
-  height:50px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--line);border-radius:14px;
-  background:#fff;color:var(--ink);font-family:var(--f-body);font-size:15.5px;font-weight:600;line-height:1;cursor:pointer;transition:background .15s,border-color .15s;
-}
-.btn-google:hover{background:#f6faf8;border-color:#b9cbc2}
-.g-logo{width:21px;height:21px;flex:none}
-.btn-ghost{height:46px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-family:var(--f-body);font-size:15px;font-weight:600;line-height:1;cursor:pointer}
-.btn-ghost:hover{background:#f6faf8}
-.link{padding:0;border:0;background:none;color:var(--acc-d);font-family:var(--f-body);font-size:14px;font-weight:500;line-height:1.3;cursor:pointer;border-radius:4px}
-.link:hover{text-decoration:underline}
-.link.strong{font-size:inherit;font-weight:700}
-.or{display:flex;align-items:center;gap:12px;color:var(--soft);font-size:14px}
-.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
-.swap{margin:2px 0 0;text-align:center;font-size:15px;color:var(--soft)}
-.swap.note{font-size:13.5px;line-height:1.5}
-
-/* ghi đè kiểu nút chung của base.css (lọc sáng khi rê chuột) */
-.login-card button:not(:disabled):hover{filter:none}
-.btn-main:not(:disabled):hover{transform:translateY(-1px);box-shadow:0 14px 24px -8px color-mix(in srgb,var(--acc-d) 75%,transparent)}
-.login-card :focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 45%,transparent);outline-offset:2px}
-
-/* ---------- Co giãn ---------- */
-@media (max-width:1180px){
-  .feats{grid-template-columns:1fr;gap:8px}
-  .feats span{display:none}
-}
-@media (max-height:780px){
-  .showcase{padding:22px 34px 18px;gap:6px}
-  .pitch h2{font-size:clamp(32px,3.4vw,46px)}
-  .pitch p{display:none}
-  .feats{padding:10px 16px}
-  .login-card{padding:24px 30px 20px}
-  .head h1{font-size:32px}
-  .roles{margin:14px 0 12px}
-  .login-box{gap:10px}
-}
-@media (max-height:660px){
-  .head p{display:none}
-  .feats{display:none}
-  .login-card{padding:18px 28px 16px}
-  .head h1{font-size:28px}
-  .roles{margin:10px 0}
-  .login-box{gap:8px}
-  .login-box input,.eye{height:46px}
-  .eye{width:46px}
-  .btn-main{height:46px}.btn-google{height:46px}
-}
-@media (max-width:960px){
-  .login-bg{grid-template-columns:1fr}
-  .showcase{display:none}
-  .brand-sm{display:flex}
-  .stage{justify-content:flex-start;padding-top:max(28px,6vh)}
-}
-@media (max-width:420px){
-  .stage{padding:20px 14px}
-  .login-card{padding:24px 18px 20px;border-radius:22px}
-  .head h1{font-size:32px}
-  .roles svg{display:none}
-}
-@media (prefers-reduced-motion:reduce){.btn-main,.roles>*{transition:none}.btn-main:not(:disabled):hover{transform:none}}
-
-/* ---------- Ghi chú và thông báo có biểu tượng ---------- */
-.note-box{
-  display:flex;align-items:flex-start;gap:10px;margin:2px 0 0;padding:11px 14px;border-radius:14px;
-  background:linear-gradient(135deg,var(--tint),var(--tint2));border:1px solid color-mix(in srgb,var(--acc) 16%,#fff);
-  font-size:13.5px;line-height:1.5;color:var(--soft);
-}
-.note-box svg{width:20px;height:20px;flex:none;margin-top:1px;color:var(--acc-d)}
-
-.msg{min-height:0;margin:0}
-.msg[data-state]:not([data-state=""]){
-  display:flex;align-items:flex-start;gap:9px;padding:10px 13px;border-radius:12px;border:1px solid var(--m-bd);
-  background:var(--m-bg);color:var(--m-fg)!important;font-size:13.5px;line-height:1.45;
-}
-.msg[data-state]:not([data-state=""])::before{
-  content:"";flex:none;width:18px;height:18px;margin-top:1px;background:currentColor;
-  -webkit-mask:var(--m-ic) center/contain no-repeat;mask:var(--m-ic) center/contain no-repeat;
-}
-.msg[data-state="error"]{--m-fg:#b42318;--m-bg:#fef3f2;--m-bd:#fecdca;
-  --m-ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5l9.5 16.5h-19z'/%3E%3Cpath d='M12 10v4.5M12 17.4v.01'/%3E%3C/svg%3E")}
-.msg[data-state="ok"]{--m-fg:#067647;--m-bg:#ecfdf3;--m-bd:#abefc6;
-  --m-ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M8 12.2l2.8 2.8L16 9.5'/%3E%3C/svg%3E")}
-.msg[data-state="info"]{--m-fg:#175cd3;--m-bg:#eff8ff;--m-bd:#b2ddff;
-  --m-ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v5M12 7.8v.01'/%3E%3C/svg%3E")}
-.msg[data-state="wait"]{--m-fg:#9a5b00;--m-bg:#fffaeb;--m-bd:#fedf89;
-  --m-ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M12 3a9 9 0 1 0 9 9'/%3E%3C/svg%3E")}
-.msg[data-state="wait"]::before{animation:msgSpin .8s linear infinite}
-@keyframes msgSpin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.msg[data-state="wait"]::before{animation-duration:2.5s}}
-
-/* ---------- Ghi chú / hướng dẫn thu gọn thành biểu tượng ⓘ (rê chuột, chạm hoặc Tab để xem) ---------- */
-.head{position:relative}
-.head h1{display:flex;align-items:center;justify-content:center;gap:10px}
-.fld{position:relative}
-.ninfo{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;color:var(--soft);cursor:help;transition:color .15s,background .15s}
-.ninfo>svg{width:23px;height:23px}
-.ninfo:hover,.ninfo:focus,.ninfo:focus-within{color:var(--acc-d);background:var(--tint);outline:0}
-.ninfo:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 35%,transparent)}
-.ninfo-pop{
-  position:absolute;z-index:30;left:0;right:0;padding:10px 14px;border-radius:12px;background:#15302a;color:#f4f8f5;
-  font-family:var(--f-body);font-size:13.5px;font-weight:400;letter-spacing:0;line-height:1.5;text-align:left;cursor:default;
-  box-shadow:0 14px 30px -12px rgba(13,40,32,.55);
-  opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .15s,transform .15s,visibility .15s;pointer-events:none;
-}
-.head .ninfo-pop{top:calc(100% + 8px);text-align:center;text-wrap:balance}
-.fld .ninfo-pop{top:30px}
-.ninfo:hover>.ninfo-pop,.ninfo:focus>.ninfo-pop,.ninfo:focus-within>.ninfo-pop{opacity:1;visibility:visible;transform:none}
-@media (prefers-reduced-motion:reduce){.ninfo-pop{transition:none}}
+/* Màn hình đăng nhập: cả nền và nút đổi màu theo vai trò đang chọn */
+.login-card[data-role="teacher"]{--blue:#0f7a5a;--blue-dark:#0a5c43}
+.login-card[data-role="manager"]{--blue:#2f6fed;--blue-dark:#1f4fc4}
+.login-bg{position:fixed;inset:0;display:flex;overflow:auto;padding:16px;z-index:100;background:#0a5c43;transition:background .25s}
+.login-bg:has([data-role="manager"]){background:#1f4fc4}
+.login-card{margin:auto;width:100%;max-width:440px;background:#fff;border-radius:20px;padding:26px 24px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+.login-card h2{margin:0;font-size:22px;line-height:1.3;text-align:center}
+.login-sub{margin:4px 0 16px;text-align:center;color:var(--mute)}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
+.roles>*{--c:#6b3fa0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border:2px solid var(--border);border-radius:12px;background:#fff;color:var(--text);text-decoration:none;text-align:center;cursor:pointer;font:inherit}
+.roles .r-teacher{--c:#0f7a5a}.roles .r-manager{--c:#2f6fed}
+.roles span{font-size:22px}.roles small{font-size:11px;color:var(--mute);line-height:1.3}
+.roles>*:hover{border-color:var(--c)}
+.roles [aria-pressed="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,#fff)}
+.roles [aria-pressed="true"] b{color:var(--c)}
+.login-box input{width:100%;min-height:44px;margin-bottom:8px}
+.login-box button{min-height:44px;font-weight:600}
+.login-box button[type="button"]{background:#eef1f6;color:var(--text)}
+#selWs{max-width:100%}
+/* v1.0.96: thông báo dài / chuỗi mã liền nhau không được đẩy tràn khung đăng nhập */
+.login-box{min-width:0}
+#fbMsg,#loginMsg{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:pre-line;line-height:1.5}

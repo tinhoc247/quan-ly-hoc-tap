@@ -3,14 +3,10 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="theme-color" content="#0d4f3d" />
 <title>Đăng nhập — Hệ thống quản lý học tập</title>
 <link rel="preconnect" href="https://script.google.com" />
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Baloo+2:wght@600;700;800&family=Dancing+Script:wght@600;700&display=swap" />
 <link rel="modulepreload" href="js/fb.js" />
 <link rel="modulepreload" href="js/firebase-config.js" />
 <link rel="prefetch" href="ket-qua.html" />
@@ -21,84 +17,35 @@
 </head>
 <body>
 <div class="login-bg" id="loginBg">
-  <span class="ver" id="webVer"></span>
-
-  <!-- Cột trái: giới thiệu hệ thống (ẩn trên màn hình hẹp) -->
-  <aside class="showcase" aria-label="Giới thiệu hệ thống">
-    <div class="brand"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#fff"/><path d="M8 13.5c4.2-1.2 8.2-.6 12 1.8v14.2c-3.8-2.4-7.8-3-12-1.8z" fill="#13805f"/><path d="M32 13.5c-4.2-1.2-8.2-.6-12 1.8v14.2c3.8-2.4 7.8-3 12-1.8z" fill="#0d4f3d"/><path d="M14 8.5l3.2 3.2 6.3-6.6" fill="none" stroke="#f2b632" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 1)"/></svg><span>Quản lý học tập</span></div>
-    <div class="pitch">
-      <h2><span class="l1">Lớp học gọn gàng,</span><span class="l2">dữ liệu luôn rõ ràng</span></h2>
-      <p>Điểm danh, chấm điểm và bàn giao lớp trong một sổ chung cho giáo viên và quản lý.</p>
-    </div>
-    <div class="art-wrap"><svg class="art" viewBox="0 0 560 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Minh hoạ danh sách điểm danh, tỉ lệ có mặt, điểm trung bình và bàn giao lớp"><defs>
-<filter id="sh" x="-15%" y="-15%" width="130%" height="140%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#0d4f3d" flood-opacity=".18"/></filter>
-<linearGradient id="gA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2bb387"/><stop offset="1" stop-color="#0f7a5a"/></linearGradient>
-<linearGradient id="gO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#f0801a"/></linearGradient>
-<linearGradient id="gB" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8fd8bc"/><stop offset="1" stop-color="#1f9d6b"/></linearGradient>
-</defs><ellipse cx="290" cy="225" rx="250" ry="190" fill="#ffffff" opacity=".55"/><ellipse cx="300" cy="230" rx="200" ry="150" fill="#cfeadc" opacity=".55"/><path d="M14 150 C 30 90, 70 60, 104 30" fill="none" stroke="#f0801a" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round"/><g transform="translate(100 4) rotate(14) scale(.9)"><path d="M0 0L46 16L8 26L14 12Z" fill="url(#gO)"/><path d="M14 12L46 16L20 36Z" fill="#d96a0c"/></g><polygon points="542.7,137.3 544.3,146.1 552.9,148.6 545.1,152.9 545.3,161.9 538.8,155.7 530.3,158.7 534.2,150.6 528.7,143.5 537.6,144.7" fill="#ffc83d" stroke-linejoin="round" stroke="#ffc83d" stroke-width="2"/><polygon points="20.4,206.1 23.8,211.4 29.9,210.8 26.0,215.6 28.5,221.3 22.7,219.0 18.1,223.1 18.4,216.9 13.1,213.7 19.1,212.2" fill="#ffc83d" stroke-linejoin="round" stroke="#ffc83d" stroke-width="2"/><polygon points="505.0,403.0 506.9,407.5 511.7,407.8 508.0,411.0 509.1,415.7 505.0,413.1 500.9,415.7 502.0,411.0 498.3,407.8 503.1,407.5" fill="#ffc83d" stroke-linejoin="round" stroke="#ffc83d" stroke-width="2"/><g transform="rotate(-2.5 180 200)" filter="url(#sh)"><rect x="24" y="48" width="330" height="312" rx="24" fill="#fff"/><rect x="44" y="68" width="36" height="36" rx="11" fill="url(#gA)"/><path d="M54 87l6 6 11-12" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><text x="92" y="84" font-size="16" font-weight="700" fill="#17302a">Điểm danh lớp 7A2</text><text x="92" y="102" font-size="12" fill="#6b7a73">Thứ Tư, tuần 14</text><circle cx="62" cy="140" r="16" fill="#ff8a65"/><text x="62" y="144.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">LA</text><text x="88" y="145" font-size="14.5" font-weight="600" fill="#17302a">Lan Anh</text><rect x="264" y="128" width="70" height="24" rx="12" fill="#e1f5ec"/><text x="299.0" y="144" font-size="11.5" font-weight="700" fill="#13805f" text-anchor="middle">Có mặt</text><line x1="44" y1="162" x2="334" y2="162" stroke="#eef2ef"/><circle cx="62" cy="184" r="16" fill="#5c9ded"/><text x="62" y="188.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">MQ</text><text x="88" y="189" font-size="14.5" font-weight="600" fill="#17302a">Minh Quân</text><rect x="264" y="172" width="70" height="24" rx="12" fill="#e1f5ec"/><text x="299.0" y="188" font-size="11.5" font-weight="700" fill="#13805f" text-anchor="middle">Có mặt</text><line x1="44" y1="206" x2="334" y2="206" stroke="#eef2ef"/><circle cx="62" cy="228" r="16" fill="#b388eb"/><text x="62" y="232.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">GH</text><text x="88" y="233" font-size="14.5" font-weight="600" fill="#17302a">Gia Hân</text><rect x="262" y="216" width="72" height="24" rx="12" fill="#fff1d6"/><text x="298.0" y="232" font-size="11.5" font-weight="700" fill="#b26a00" text-anchor="middle">Đi muộn</text><line x1="44" y1="250" x2="334" y2="250" stroke="#eef2ef"/><circle cx="62" cy="272" r="16" fill="#26b5a5"/><text x="62" y="276.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">ĐA</text><text x="88" y="277" font-size="14.5" font-weight="600" fill="#17302a">Đức An</text><rect x="278" y="260" width="56" height="24" rx="12" fill="#fde4df"/><text x="306.0" y="276" font-size="11.5" font-weight="700" fill="#c43c1d" text-anchor="middle">Vắng</text><line x1="44" y1="294" x2="334" y2="294" stroke="#eef2ef"/><circle cx="62" cy="316" r="16" fill="#f2a93b"/><text x="62" y="320.5" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">TV</text><text x="88" y="321" font-size="14.5" font-weight="600" fill="#17302a">Thảo Vy</text><rect x="264" y="304" width="70" height="24" rx="12" fill="#e1f5ec"/><text x="299.0" y="320" font-size="11.5" font-weight="700" fill="#13805f" text-anchor="middle">Có mặt</text></g><g transform="rotate(4 410 90)" filter="url(#sh)"><rect x="318" y="14" width="216" height="104" rx="22" fill="#fff"/><circle cx="372" cy="66" r="32" fill="none" stroke="#e6f1ea" stroke-width="10"/><circle cx="372" cy="66" r="32" fill="none" stroke="url(#gA)" stroke-width="10" stroke-linecap="round" stroke-dasharray="187.6 201.1" transform="rotate(-90 372 66)"/><text x="372" y="71" font-size="15" font-weight="700" fill="#17302a" text-anchor="middle">93%</text><text x="424" y="62" font-size="26" font-weight="700" fill="#17302a">28/30</text><text x="424" y="82" font-size="12" fill="#6b7a73">học sinh có mặt</text></g><g transform="rotate(3 430 290)" filter="url(#sh)"><rect x="336" y="206" width="208" height="150" rx="22" fill="#fff"/><text x="356" y="236" font-size="12.5" fill="#6b7a73">Điểm trung bình</text><text x="356" y="274" font-size="36" font-weight="700" fill="#17302a">8,4</text><rect x="418" y="250" width="46" height="22" rx="11" fill="#e1f5ec"/><text x="441" y="265.5" font-size="12" font-weight="700" fill="#13805f" text-anchor="middle">+0,6</text><rect x="358" y="316" width="18" height="22" rx="6" fill="#d6ebe0"/><rect x="386" y="308" width="18" height="30" rx="6" fill="#d6ebe0"/><rect x="414" y="312" width="18" height="26" rx="6" fill="#d6ebe0"/><rect x="442" y="300" width="18" height="38" rx="6" fill="#d6ebe0"/><rect x="470" y="294" width="18" height="44" rx="6" fill="#d6ebe0"/><rect x="498" y="282" width="18" height="56" rx="6" fill="url(#gB)"/></g><g filter="url(#sh)"><rect x="12" y="372" width="224" height="46" rx="23" fill="#fff"/><circle cx="38" cy="395" r="12" fill="url(#gO)"/><path d="M32.5 395l4 4 7-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><text x="58" y="400" font-size="13.5" font-weight="700" fill="#17302a">Đã bàn giao lớp 6A1</text></g><g transform="translate(548 360) scale(.62)"><path d="M10 100C6 60 12 30 40 0" fill="none" stroke="#2f9d6b" stroke-width="3" stroke-linecap="round"/><path d="M12 80c-18-4-26-18-24-32 16 2 26 12 24 32z" fill="#3fb985"/><path d="M16 56c16-2 26-14 26-28-16 0-26 10-26 28z" fill="#2f9d6b"/><path d="M26 30c-12-6-16-18-12-30 14 6 16 18 12 30z" fill="#58c796"/></g></svg></div>
-    <ul class="feats">
-      <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.2l2.8 2.8L16 9.5"/></svg><div><b>Điểm danh</b><span>Ghi nhận từng buổi học</span></div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V5M19 20v-7"/></svg><div><b>Kết quả học tập</b><span>Điểm theo từng học sinh</span></div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><div><b>Bàn giao lớp</b><span>Không mất dữ liệu</span></div></li>
-    </ul>
-  </aside>
-
-  <main class="stage">
-    <div class="brand brand-sm"><svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#fff"/><path d="M8 13.5c4.2-1.2 8.2-.6 12 1.8v14.2c-3.8-2.4-7.8-3-12-1.8z" fill="#13805f"/><path d="M32 13.5c-4.2-1.2-8.2-.6-12 1.8v14.2c3.8-2.4 7.8-3 12-1.8z" fill="#0d4f3d"/><path d="M14 8.5l3.2 3.2 6.3-6.6" fill="none" stroke="#f2b632" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 1)"/></svg><span>Quản lý học tập</span></div>
-    <div class="login-card" id="loginCard" data-role="teacher">
-      <div class="head">
-        <h1><span id="cardTitle">Đăng nhập</span><span class="ninfo" tabindex="0" role="button" aria-label="Hướng dẫn" aria-describedby="cardSub"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.01"/></svg><span class="ninfo-pop" id="cardSub" role="tooltip">Giáo viên nhập họ tên được phân công để vào điểm danh và xem điểm.</span></span></h1>
-      </div>
-
-      <nav class="roles" aria-label="Chọn vai trò">
-        <button type="button" class="r-teacher" id="fbToTeacher" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-4 9 4-9 4z"/><path d="M7 10.5V15c0 1.4 2.2 3 5 3s5-1.6 5-3v-4.5"/></svg><b>Giáo viên</b></button>
-        <button type="button" class="r-manager" id="toMgr" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg><b>Quản lý</b></button>
-        <a class="r-admin" href="admin.html"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg><b>Quản trị</b></a>
-      </nav>
-
-      <!-- Quản lý / tài khoản email -->
-      <form class="login-box" id="fbForm" style="display:none" novalidate>
-        <div class="fld" id="fldName" style="display:none">
-          <label for="fbName">Họ và tên</label>
-          <input id="fbName" placeholder="Đúng như tên được phân công" autocomplete="name" />
-        </div>
-        <div class="fld" id="fldLink" style="display:none">
-          <label for="fbLink">Link app (chỉ quản lý điền)</label>
-          <input id="fbLink" placeholder="https://script.google.com/macros/s/.../exec" />
-        </div>
-        <div class="fld" id="fldEmail">
-          <label for="fbEmail">Email</label>
-          <input id="fbEmail" type="email" placeholder="ten@congty.com" autocomplete="username" />
-        </div>
-        <div class="fld" id="fldPass">
-          <div class="lrow"><label for="fbPass">Mật khẩu</label><span id="fbLinks"><button type="button" class="link" id="fbForgot">Quên mật khẩu?</button></span></div>
-          <div class="pw">
-            <input id="fbPass" type="password" placeholder="Tối thiểu 8 ký tự" autocomplete="current-password" />
-            <button type="button" class="eye" data-eye="fbPass" aria-label="Hiện mật khẩu" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
-          </div>
-        </div>
-        <div class="msg" id="fbMsg" role="status" aria-live="polite"></div>
-        <button type="submit" class="btn-main" id="fbLogin">Đăng nhập</button>
-        <button type="button" class="btn-main" id="fbRegister" style="display:none">Tạo tài khoản</button>
-        <div class="or" id="fbOr"><span>hoặc</span></div>
-        <button type="button" class="btn-google" id="fbGoogle"><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/><path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/><path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/><path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/></svg>Đăng nhập bằng Google</button>
-        <p class="swap" id="fbSwapReg">Chưa có tài khoản? <button type="button" class="link strong" id="fbToReg">Tạo tài khoản</button></p>
-        <p class="swap" id="fbSwapLogin" style="display:none">Đã có tài khoản? <button type="button" class="link strong" id="fbToLogin">Đăng nhập</button></p>
-        <button type="button" class="btn-ghost" id="fbBack" style="display:none">← Quay lại đăng nhập</button>
-        <span id="fbVer" hidden></span>
-      </form>
-
-      <!-- Giáo viên: chỉ nhập họ tên -->
-      <form class="login-box" id="loginForm" autocomplete="off">
-        <div class="fld">
-          <div class="lrow"><label for="loginName">Họ và tên</label><span class="ninfo" tabindex="0" role="button" aria-label="Ghi chú" aria-describedby="teacherTip"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.01"/></svg><span class="ninfo-pop" id="teacherTip" role="tooltip">Quản lý và quản trị viên đăng nhập bằng tài khoản email ở thẻ “Quản lý” hoặc “Quản trị”.</span></span></div>
-          <input id="loginName" placeholder="Nhập họ và tên..." autofocus />
-        </div>
-        <div class="msg" id="loginMsg" role="status" aria-live="polite"></div>
-        <button type="submit" class="btn-main" id="loginBtn">Vào hệ thống</button>
-      </form>
-    </div>
-  </main>
+  <div class="login-card" id="loginCard" data-role="teacher">
+    <h2>Hệ thống quản lý học tập</h2>
+    <p class="login-sub">Bạn đăng nhập với vai trò nào?</p>
+    <nav class="roles" aria-label="Chọn vai trò">
+      <button type="button" class="r-teacher" id="fbToTeacher" aria-pressed="true"><span>👩‍🏫</span><b>Giáo viên</b><small>Điểm danh, xem điểm</small></button>
+      <button type="button" class="r-manager" id="toMgr" aria-pressed="false" disabled><span>🗂️</span><b>Quản lý</b><small>Lớp và học sinh</small></button>
+      <a class="r-admin" href="admin.html"><span>🛡️</span><b>Quản trị</b><small>Duyệt tài khoản</small></a>
+    </nav>
+  <form class="login-box" id="fbForm" style="display:none">
+    <input id="fbName" placeholder="Họ và tên" style="display:none" />
+    <input id="fbLink" placeholder="Link app .../exec (chỉ quản lý điền)" style="display:none" />
+    <input id="fbEmail" type="email" placeholder="Email" autocomplete="username" />
+    <input id="fbPass" type="password" placeholder="Mật khẩu" autocomplete="current-password" />
+    <div class="hint" id="fbMsg" role="status" style="color:#b42318;min-height:18px;margin:8px 0"></div>
+    <button type="submit" id="fbLogin" style="width:100%">Đăng nhập</button>
+    <button type="button" id="fbRegister" style="width:100%;margin-top:6px">Đăng ký</button>
+    <button type="button" id="fbGoogle" style="width:100%;margin-top:6px">Đăng nhập bằng Google</button>
+    <div class="hint" id="fbLinks" style="text-align:center;margin-top:10px"><a href="#" id="fbForgot">Quên mật khẩu</a></div>
+    <button type="button" id="fbBack" style="width:100%;margin-top:6px;display:none">← Quay lại đăng nhập</button>
+    <div class="hint" id="fbVer" style="text-align:center;margin-top:12px;font-size:12.5px"></div>
+  </form>
+  <form class="login-box" id="loginForm" autocomplete="off">
+    <label for="loginName">Họ và tên</label>
+    <input id="loginName" placeholder="Nhập họ và tên..." autofocus />
+    <div class="hint" id="loginMsg" style="color:#b42318;min-height:18px;margin:8px 0"></div>
+    <button type="submit" id="loginBtn" style="width:100%">Vào hệ thống</button>
+    <div class="hint" id="webVer" style="text-align:center;margin-top:12px;font-size:12.5px"></div>
+  </form>
+  </div>
 </div>
 
 <script src="js/icons.js"></script>
@@ -108,7 +55,6 @@
 <script src="js/users.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/login.js"></script>
-<script src="js/login-ui.js"></script>
 <script type="module" src="js/fb-login.js"></script>
 </body>
 </html>
