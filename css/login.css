@@ -1,22 +1,55 @@
-/* Màn hình đăng nhập: cả nền và nút đổi màu theo vai trò đang chọn */
-.login-card[data-role="teacher"]{--blue:#0f7a5a;--blue-dark:#0a5c43}
-.login-card[data-role="manager"]{--blue:#2f6fed;--blue-dark:#1f4fc4}
-.login-bg{position:fixed;inset:0;display:flex;overflow:auto;padding:16px;z-index:100;background:#0a5c43;transition:background .25s}
-.login-bg:has([data-role="manager"]){background:#1f4fc4}
-.login-card{margin:auto;width:100%;max-width:440px;background:#fff;border-radius:20px;padding:26px 24px;box-shadow:0 24px 60px rgba(0,0,0,.28)}
-.login-card h2{margin:0;font-size:22px;line-height:1.3;text-align:center}
-.login-sub{margin:4px 0 16px;text-align:center;color:var(--mute)}
-.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
-.roles>*{--c:#6b3fa0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border:2px solid var(--border);border-radius:12px;background:#fff;color:var(--text);text-decoration:none;text-align:center;cursor:pointer;font:inherit}
-.roles .r-teacher{--c:#0f7a5a}.roles .r-manager{--c:#2f6fed}
-.roles span{font-size:22px}.roles small{font-size:11px;color:var(--mute);line-height:1.3}
-.roles>*:hover{border-color:var(--c)}
-.roles [aria-pressed="true"]{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,#fff)}
-.roles [aria-pressed="true"] b{color:var(--c)}
-.login-box input{width:100%;min-height:44px;margin-bottom:8px}
-.login-box button{min-height:44px;font-weight:600}
-.login-box button[type="button"]{background:#eef1f6;color:var(--text)}
-#selWs{max-width:100%}
-/* v1.0.96: thông báo dài / chuỗi mã liền nhau không được đẩy tràn khung đăng nhập */
+/* Màn hình đăng nhập: tranh bên trái, khung đăng nhập bên phải */
+.login-bg{position:fixed;inset:0;z-index:100;display:grid;grid-template-columns:minmax(0,56%) minmax(0,44%);overflow:auto;background:linear-gradient(160deg,#fffdf6,#f3f8f4);font-family:Inter,system-ui,"Segoe UI",sans-serif;--g:#1f9d6b;--gd:#167a54;--ink:#163d35;--line:#dde3df}
+.login-art{position:sticky;top:0;height:100vh;height:100dvh;background:#fff7e6;display:flex;justify-content:center;align-items:center;overflow:hidden}
+.login-art img{width:100%;height:100%;object-fit:contain}
+.login-side{display:flex;padding:28px 20px;min-width:0}
+.login-card{margin:auto;width:100%;max-width:480px;background:#fff;border:1px solid #ecefe9;border-radius:28px;padding:30px 40px 22px;box-shadow:0 20px 50px rgba(22,61,53,.09)}
+.login-card h2{margin:0 0 18px;text-align:center;color:var(--ink);font:600 32px/1.25 Fraunces,Georgia,serif}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin-bottom:18px;background:#f1f5f2;border-radius:12px}
+.roles>*{display:flex;justify-content:center;align-items:center;gap:6px;min-height:38px;padding:4px;border:0;border-radius:9px;background:transparent;color:#4d5d58;font:inherit;text-decoration:none;cursor:pointer}
+.roles b{font-weight:600;font-size:13.5px;white-space:nowrap}
+.roles [aria-pressed="true"]{background:#fff;color:var(--gd);box-shadow:0 1px 4px rgba(22,61,53,.16)}
 .login-box{min-width:0}
-#fbMsg,#loginMsg{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:pre-line;line-height:1.5}
+.fld{margin-bottom:12px}
+.fld:has(input[style*="display: none"]),.fld:has(input[style*="display:none"]){display:none}
+.login-box label{margin-bottom:6px;font-size:14px;font-weight:500;color:#111c19}
+.fld-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.fld-top a{color:#5d6b67;text-decoration:none;font-size:14px}
+.login-box input{width:100%;min-width:0;height:54px;padding:0 18px;border:1px solid var(--line);border-radius:14px;font-size:16px}
+.login-box input:focus{outline:0;border-color:var(--g);box-shadow:0 0 0 3px rgba(31,157,107,.18)}
+.pw{position:relative}
+.pw input{padding-right:54px}
+.pw #fbEye{position:absolute;right:6px;top:6px;width:42px;height:42px;padding:0;display:grid;place-items:center;background:transparent;color:#5d6b67}
+.login-box button{width:100%;min-height:54px;border-radius:14px;font-size:16px;font-weight:600}
+.login-box .primary{background:linear-gradient(135deg,#27a873,#17855c);box-shadow:0 8px 18px rgba(31,157,107,.24)}
+.or{display:flex;align-items:center;gap:14px;margin:14px 0;color:#7a8682;font-size:14px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.login-box #fbGoogle{display:flex;justify-content:center;align-items:center;gap:12px;background:#fff;color:#111c19;border:1px solid var(--line)}
+.signup{margin-top:14px;text-align:center;color:#4d5d58}
+.login-box .signup button{width:auto;min-height:0;padding:2px 4px;background:none;color:#a9741f;font-weight:700}
+/* fb-login.js ẩn/hiện nút bằng style.display: các phần đi kèm ẩn theo */
+.login-box:has(#fbGoogle[style*="display: none"]) :is(.or,.signup span){display:none}
+.login-box:has(#fbGoogle[style*="display: none"]) .signup button{width:100%;min-height:54px;background:var(--gd);color:#fff}
+.login-box #fbBack{margin-top:10px;background:#eef3f0;color:var(--ink)}
+#fbMsg,#loginMsg{min-width:0;max-width:100%;margin:6px 0;color:#b42318;overflow-wrap:anywhere;white-space:pre-line;line-height:1.5}
+#fbMsg:empty,#loginMsg:empty{margin:0 0 6px}
+.ver{margin-top:8px;text-align:center;font-size:12px;color:#8a9591}
+#selWs{max-width:100%}
+@media (max-width:860px){.login-bg{grid-template-columns:1fr}.login-art{display:none}}
+@media (max-width:480px){.login-side{padding:14px 10px}.login-card{padding:22px 18px}.login-card h2{font-size:27px}.roles>* span{display:none}}
+/* đưa dòng "Tạo tài khoản" xuống cuối khung như mẫu */
+.login-card{display:flex;flex-direction:column}
+.login-box{display:contents}
+.login-box:has(#fbGoogle:not([style*="display: none"])) .signup{order:1}
+.ver{order:2}
+/* tranh + 6 chức năng của hệ thống */
+.login-art{flex-direction:column;justify-content:flex-start}
+.login-art img{flex:1;min-height:0}
+.features{flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%;max-width:720px;margin:0;padding:12px 16px 16px;list-style:none}
+.features li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#fff;color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.3}
+.features svg{flex:none;width:38px;height:38px;padding:7px;border-radius:11px;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
+@media (max-width:1100px){.features{grid-template-columns:repeat(2,1fr)}}
+/* tên hệ thống */
+.brand{display:flex;justify-content:center;align-items:center;gap:10px;margin-bottom:6px;color:var(--gd);font-weight:700;font-size:17px}
+.brand svg{width:40px;height:40px;padding:8px;border-radius:12px;background:linear-gradient(135deg,#27a873,#17855c);color:#fff}
+.login-card h2{font-size:27px}

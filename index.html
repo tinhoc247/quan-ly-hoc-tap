@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Đăng nhập — Hệ thống quản lý học tập</title>
+<title>Đăng nhập — Hệ thống quản lý học tập Team Giáo Viên</title>
 <link rel="preconnect" href="https://script.google.com" />
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
@@ -12,40 +12,61 @@
 <link rel="prefetch" href="ket-qua.html" />
 <link rel="stylesheet" href="css/base.css" />
 <link rel="stylesheet" href="css/components.css" />
-<link rel="stylesheet" href="css/login.css" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap" />
+<link rel="stylesheet" href="css/login.css?v=1.0.99" />
 <link rel="stylesheet" href="css/icons.css" />
 </head>
 <body>
 <div class="login-bg" id="loginBg">
+  <aside class="login-art">
+    <img src="img/login-illustration.svg" width="720" height="640" alt="Minh họa điểm danh, xem điểm, bàn giao lớp và tài liệu" />
+    <ul class="features" aria-label="Chức năng của hệ thống">
+      <li style="--c:#1f9d6b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.500 13l2.500 2.500 4.500-5"/></svg>Điểm danh</li>
+      <li style="--c:#e8791a"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M7 17v-5M12 17V6M17 17v-8"/></svg>Xem điểm</li>
+      <li style="--c:#2f6fed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-8 12-8 12 0M16 5a3 3 0 010 6M18 14c2 1 3 3 3 6"/></svg>Học sinh và lớp</li>
+      <li style="--c:#8a4fc0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>Bàn giao lớp</li>
+      <li style="--c:#c2416b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h13v18H6a2 2 0 01-2-2V5a2 2 0 012-2zM9 8h6M9 12h6M4 18h15"/></svg>Nhật ký nhận lớp</li>
+      <li style="--c:#0e8a95"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>Bàn giao tài liệu</li>
+    </ul>
+  </aside>
+  <main class="login-side">
   <div class="login-card" id="loginCard" data-role="teacher">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6C9 4 5 4 3 5v14c2-1 6-1 9 1 3-2 7-2 9-1V5c-2-1-6-1-9 1zm0 0v14"/></svg>
+      <span>Team Giáo Viên</span>
+    </div>
     <h2>Hệ thống quản lý học tập</h2>
-    <p class="login-sub">Bạn đăng nhập với vai trò nào?</p>
     <nav class="roles" aria-label="Chọn vai trò">
-      <button type="button" class="r-teacher" id="fbToTeacher" aria-pressed="true"><span>👩‍🏫</span><b>Giáo viên</b><small>Điểm danh, xem điểm</small></button>
-      <button type="button" class="r-manager" id="toMgr" aria-pressed="false" disabled><span>🗂️</span><b>Quản lý</b><small>Lớp và học sinh</small></button>
-      <a class="r-admin" href="admin.html"><span>🛡️</span><b>Quản trị</b><small>Duyệt tài khoản</small></a>
+      <button type="button" class="r-teacher" id="fbToTeacher" aria-pressed="true"><span>👩‍🏫</span><b>Giáo viên</b></button>
+      <button type="button" class="r-manager" id="toMgr" aria-pressed="false" disabled><span>🗂️</span><b>Quản lý</b></button>
+      <a class="r-admin" href="admin.html"><span>🛡️</span><b>Quản trị</b></a>
     </nav>
   <form class="login-box" id="fbForm" style="display:none">
-    <input id="fbName" placeholder="Họ và tên" style="display:none" />
-    <input id="fbLink" placeholder="Link app .../exec (chỉ quản lý điền)" style="display:none" />
-    <input id="fbEmail" type="email" placeholder="Email" autocomplete="username" />
-    <input id="fbPass" type="password" placeholder="Mật khẩu" autocomplete="current-password" />
-    <div class="hint" id="fbMsg" role="status" style="color:#b42318;min-height:18px;margin:8px 0"></div>
-    <button type="submit" id="fbLogin" style="width:100%">Đăng nhập</button>
-    <button type="button" id="fbRegister" style="width:100%;margin-top:6px">Đăng ký</button>
-    <button type="button" id="fbGoogle" style="width:100%;margin-top:6px">Đăng nhập bằng Google</button>
-    <div class="hint" id="fbLinks" style="text-align:center;margin-top:10px"><a href="#" id="fbForgot">Quên mật khẩu</a></div>
-    <button type="button" id="fbBack" style="width:100%;margin-top:6px;display:none">← Quay lại đăng nhập</button>
-    <div class="hint" id="fbVer" style="text-align:center;margin-top:12px;font-size:12.5px"></div>
+    <div class="fld"><label for="fbName">Họ và tên</label><input id="fbName" placeholder="Nhập họ và tên..." style="display:none" /></div>
+    <div class="fld"><label for="fbLink">Link app (chỉ quản lý điền)</label><input id="fbLink" placeholder="https://script.google.com/.../exec" style="display:none" /></div>
+    <div class="fld"><label for="fbEmail">Email</label><input id="fbEmail" type="email" placeholder="ten@congty.com" autocomplete="username" /></div>
+    <div class="fld">
+      <div class="fld-top"><label for="fbPass">Mật khẩu</label><span id="fbLinks"><a href="#" id="fbForgot">Quên mật khẩu?</a></span></div>
+      <div class="pw"><input id="fbPass" type="password" placeholder="Tối thiểu 8 ký tự" autocomplete="current-password" />
+        <button type="button" id="fbEye" aria-label="Hiện mật khẩu" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+    </div>
+    <div class="hint" id="fbMsg" role="status"></div>
+    <button type="submit" id="fbLogin" class="primary">Đăng nhập</button>
+    <div class="or">hoặc</div>
+    <button type="button" id="fbGoogle"><svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.800 2.400 30.3 0 24 0 14.6 0 6.500 5.400 2.600 13.200l7.900 6.200C12.4 13.700 17.700 9.500 24 9.500z"/><path fill="#4285F4" d="M47 24.500c0-1.600-.2-3.100-.4-4.500H24v9h12.900c-.6 3-2.3 5.500-4.800 7.200l7.700 6C44.400 38 47 31.800 47 24.500z"/><path fill="#FBBC05" d="M10.500 28.600A14.500 14.500 0 0 1 9.700 24c0-1.600.3-3.100.8-4.600l-7.900-6.200A24 24 0 0 0 0 24c0 3.900.9 7.500 2.600 10.800z"/><path fill="#34A853" d="M24 48c6.500 0 11.9-2.100 15.9-5.800l-7.700-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.300 0-11.600-4.200-13.500-10l-7.9 6.100C6.500 42.600 14.600 48 24 48z"/></svg>Đăng nhập bằng Google</button>
+    <div class="signup"><span>Chưa có tài khoản?</span> <button type="button" id="fbRegister">Tạo tài khoản</button></div>
+    <button type="button" id="fbBack" style="display:none">← Quay lại đăng nhập</button>
   </form>
   <form class="login-box" id="loginForm" autocomplete="off">
-    <label for="loginName">Họ và tên</label>
-    <input id="loginName" placeholder="Nhập họ và tên..." autofocus />
-    <div class="hint" id="loginMsg" style="color:#b42318;min-height:18px;margin:8px 0"></div>
-    <button type="submit" id="loginBtn" style="width:100%">Vào hệ thống</button>
-    <div class="hint" id="webVer" style="text-align:center;margin-top:12px;font-size:12.5px"></div>
+    <div class="fld"><label for="loginName">Họ và tên</label>
+    <input id="loginName" placeholder="Nhập họ và tên..." autofocus /></div>
+    <div class="hint" id="loginMsg" role="status"></div>
+    <button type="submit" id="loginBtn" class="primary">Vào hệ thống</button>
   </form>
+    <div class="hint ver" id="webVer"></div>
   </div>
+  </main>
 </div>
 
 <script src="js/icons.js"></script>
@@ -55,6 +76,7 @@
 <script src="js/users.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/login.js"></script>
+<script src="js/noel.js"></script>
 <script type="module" src="js/fb-login.js"></script>
 </body>
 </html>

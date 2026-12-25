@@ -5,7 +5,12 @@ const say = (t, ok) => { const m = $("fbMsg"); m.textContent = t; m.style.color 
 let unwatch = null;
 
 if (ready) {
-  $("fbVer").textContent = "Phiên bản web v" + window.WEB_VERSION;
+  $("fbEye").addEventListener("click", () => {
+    const on = $("fbPass").type === "password";
+    $("fbPass").type = on ? "text" : "password";
+    $("fbEye").setAttribute("aria-pressed", on);
+    $("fbEye").setAttribute("aria-label", on ? "Ẩn mật khẩu" : "Hiện mật khẩu");
+  });
   // v1.0.90: mặc định hiện form giáo viên (chỉ gõ tên, như v1.0.79); quản lý bấm liên kết để đăng nhập bằng tài khoản
   $("toMgr").disabled = false;
   const role = r => { $("loginCard").dataset.role = r; $("toMgr").setAttribute("aria-pressed", r === "manager"); $("fbToTeacher").setAttribute("aria-pressed", r === "teacher"); };
@@ -22,7 +27,7 @@ if (ready) {
     for (const [id, el] of Object.entries({ name: "fbName", link: "fbLink", email: "fbEmail", pass: "fbPass", login: "fbLogin", reg: "fbRegister", google: "fbGoogle", links: "fbLinks", back: "fbBack" }))
       $(el).style.display = ids.includes(id) ? "" : "none";
   };
-  const view = v => show(v === "login" ? ["email", "pass", "login", "reg", "google", "links"] : v === "profile" ? ["name", "link", "reg", "back"] : ["back"]);
+  const view = v => ($("fbRegister").textContent = v === "profile" ? "Đăng ký" : "Tạo tài khoản", show(v === "login" ? ["email", "pass", "login", "reg", "google", "links"] : v === "profile" ? ["name", "link", "reg", "back"] : ["back"]));
   view("login");
 
   function stopWatch() { if (unwatch) { unwatch(); unwatch = null; } }
@@ -134,7 +139,7 @@ if (ready) {
 
   async function run(register, google) {
     const email = $("fbEmail").value.trim(), pass = $("fbPass").value;
-    if (!google && (!email || !pass)) return say("Nhập email và mật khẩu.");
+    if (!google && (!email || !pass)) return say(register ? "Nhập email và mật khẩu, rồi bấm Tạo tài khoản." : "Nhập email và mật khẩu.");
     if (register && !google && !strong(pass)) return say("Mật khẩu cần mạnh: ít nhất 8 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt.");
     say("⏳ Đang kiểm tra...");
     try {
