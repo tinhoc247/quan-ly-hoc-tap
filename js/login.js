@@ -28,19 +28,41 @@ function wcSet(t, list){ try { localStorage.setItem(WC_PREFIX + t, JSON.stringif
 var usersEarly = null;
 try { if (!Object.keys(localStorage).some(function(k){ return k.indexOf(WC_PREFIX) === 0; })) usersEarly = readUsers().catch(function(){ return null; }); } catch (e) {}
 
+// v1.0.100: KHÔNG ĐỢI LINK CHẬM NHẤT. Khi đã có ít nhất 1 workspace giáo viên, chỉ chờ các link còn lại thêm GRACE_MS rồi vào luôn;
+// link trả lời muộn được trang kế tiếp tự thêm ở nền (refreshWorkspaces). Đăng nhập quản lý vẫn đợi đủ.
+var GRACE_MS = 2500;
+function gather(tasks, first){
+  return new Promise(function(resolve){
+    var out = [], left = tasks.length, timer = null, done = false;
+    function end(){
+      if (done) return; done = true; clearTimeout(timer);
+      var list = (first ? [first] : []).concat(out.filter(Boolean));
+      resolve({ list: list, partial: left > 0 });
+    }
+    function arm(){
+      var found = (first ? [first] : []).concat(out.filter(Boolean));
+      if (timer || window.QLHT_FB || !found.length || !found.every(function(w){ return w.role === "teacher"; })) return;
+      timer = setTimeout(end, GRACE_MS);
+    }
+    if (!left) return end();
+    tasks.forEach(function(p, i){ p.then(function(x){ out[i] = x; left--; if (!left) end(); else arm(); }); });
+    arm();
+  });
+}
+
 // v1.0.94: giáo viên đã vào máy này -> mở phiên thẳng ở các link đã nhớ (1 lượt gọi thay vì 2).
 // appSessionStart tự kiểm tra quyền / chặn. Không link nào được thì trả danh sách rỗng để đăng nhập theo cách đầy đủ.
 function quickLogin(ten, t){
   var known = window.QLHT_FB ? [] : wcGet(t).filter(function(w){ return w.ver; });
   if (!known.length) return Promise.resolve({ list: [] });
   var blocked = "";
-  return Promise.all(known.map(function(w){
+  return gather(known.map(function(w){
     return scriptCall(w.link, ten, { action:"appSessionStart" }, 10000, { noRetry:true }).then(function(r){
       if (r && r.status === "ok" && r.sid) { w.sid = r.sid; return w; }
       if (r && r.blocked) blocked = r.message;
       return null;
     }).catch(function(){ return null; });
-  })).then(function(l){ return { list: l.filter(Boolean), blocked: blocked }; });
+  })).then(function(g){ return { list: g.list, partial: g.partial, blocked: blocked }; });
 }
 
 qs("loginForm").addEventListener("submit", function(ev){
@@ -51,7 +73,7 @@ qs("loginForm").addEventListener("submit", function(ev){
   if (!window.QLHT_FB) { try { ["qlht_token","qlht_admin","qlht_users"].forEach(function(k){ sessionStorage.removeItem(k); }); } catch (e) {} }
   qs("loginBtn").disabled = true; qs("loginBtn").textContent = "⏳ Đang kiểm tra...";
   qs("loginMsg").textContent = "";
-  var t = fold(ten), hint = "", scanned = false;
+  var t = fold(ten), hint = "", scanned = false, partial = false;
 
   function login(users, useCache){
     var mine = users.filter(function(u){ return fold(u.ten) === t; })[0];
@@ -80,7 +102,7 @@ qs("loginForm").addEventListener("submit", function(ev){
         .catch(function(e){ if (diag) infos.push("Không gọi được Apps Script (" + (e.message || e) + "). Kiểm tra Deploy: Execute as Me, Who has access: Anyone."); return null; });
     }
     function scan(arr, ms, w0){
-      return Promise.all(arr.map(function(u){ return ask(u, false, ms); })).then(function(list){ list = list.filter(Boolean); if (w0) list.unshift(w0); return list; });
+      return gather(arr.map(function(u){ return ask(u, false, ms); }), w0).then(function(g){ if (g.partial) partial = true; return g.list; });
     }
     // 1) Tên có trong Danh sách user -> thử link của chính tên đó trước
     if (mine && window.QLHT_FB) startSid(mine); // quản lý: mở phiên song song với kiểm tra vai trò
@@ -127,12 +149,16 @@ qs("loginForm").addEventListener("submit", function(ev){
     return full();
   }).then(function(res){
     var list = res.list;
+    if (res.partial) partial = true;
     if (!list.length) { qs("loginMsg").textContent = "❌ " + (res.hint || ("Không tìm thấy tên \"" + ten + "\" trong danh sách. Kiểm tra lại chính tả.")); return; }
     AUTH = { ten: ten, workspaces: list, ws: 0 };
     saveAuth();
-    wcSet(t, list);
+    // Còn link chưa kịp trả lời: giữ lại các link đã nhớ để lần sau vẫn hỏi
+    var got = {}; list.forEach(function(w){ got[w.link] = 1; });
+    wcSet(t, partial ? list.concat(wcGet(t).filter(function(w){ return !got[w.link]; })) : list);
     // Vừa dò đầy đủ rồi thì khỏi làm mới nền ngay; còn đi đường tắt thì để trang kế tiếp tự dò thêm workspace mới ở nền
-    if (scanned) { try { sessionStorage.setItem("ketqua_wsck:" + t, String(Date.now())); } catch (e) {} }
+    if (partial) { try { sessionStorage.removeItem("ketqua_wsck:" + t); } catch (e) {} }
+    else if (scanned) { try { sessionStorage.setItem("ketqua_wsck:" + t, String(Date.now())); } catch (e) {} }
     try { localStorage.setItem("ketqua_login_evt", JSON.stringify({ ten: ten, t: Date.now() })); } catch (e) {} // báo cho các tab khác của trình duyệt này biết để tự kiểm tra phiên
     location.href = nextPage;
   }).catch(function(err){ qs("loginMsg").textContent = "⚠️ " + (err.message || err); })

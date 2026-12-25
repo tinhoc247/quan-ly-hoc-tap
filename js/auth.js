@@ -76,12 +76,13 @@ function refreshWorkspaces(force){
     // v1.0.94: cập nhật số phiên bản Code.gs (đăng nhập nhanh dùng bản đã nhớ, có thể cũ)
     AUTH.workspaces.forEach(function(w){ var x = byLink[w.link]; if (x && x.ver) w.ver = x.ver; });
     saveAuth();
-    try { localStorage.setItem("ketqua_wscache:" + fold(ten), JSON.stringify(AUTH.workspaces.filter(function(w){ return w.role === "teacher"; }).map(function(w){ return { label: w.label, link: w.link, role: w.role, ver: w.ver }; }))); } catch (e) {}
+    function remember(){ try { localStorage.setItem("ketqua_wscache:" + fold(ten), JSON.stringify(AUTH.workspaces.filter(function(w){ return w.role === "teacher"; }).map(function(w){ return { label: w.label, link: w.link, role: w.role, ver: w.ver }; }))); } catch (e) {} }
     var have = {}; AUTH.workspaces.forEach(function(w){ have[w.link] = true; });
     var added = res.filter(function(x){ return !x.none && !have[x.link]; });
     // bỏ workspace mà Apps Script trả lời rõ ràng là không còn quyền (không bỏ workspace đang dùng, tránh văng giữa chừng)
     var keep = AUTH.workspaces.filter(function(w){ var x = byLink[w.link]; return !(x && x.none && x.ok) || w.link === curLink; });
     var removed = AUTH.workspaces.length - keep.length;
+    if (!added.length && !removed) remember();
     if (!added.length && !removed) return { added: [], removed: 0 };
     return Promise.all(added.map(function(w){
       return scriptCall(w.link, ten, { action:"appSessionStart" }, 15000, { bg:true }).then(function(r){ if (r && r.status === "ok" && r.sid) w.sid = r.sid; }).catch(function(){});
@@ -94,6 +95,7 @@ function refreshWorkspaces(force){
       var i = cur2.map(function(w){ return w.link; }).indexOf(cur);
       AUTH.ws = i > -1 ? i : 0;
       saveAuth();
+      remember();
       if (typeof tmReset === "function") tmReset(); // danh sách workspace đổi -> bản đồ trường/lớp gộp phải dò lại
       return { added: added.map(function(w){ return w.label; }), removed: removed };
     });

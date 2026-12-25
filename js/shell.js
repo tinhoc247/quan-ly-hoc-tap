@@ -212,6 +212,7 @@ function wsNotice(msg, good){
 function wsDone(res, manual){
   if (res.added && res.added.length) {
     showConnectedBar(); // vẽ lại ô chọn workspace (hiện ra khi có từ 2 workspace)
+    if (!state.school && qs("selSchool") && typeof loadSchools === "function") loadSchools(); // v1.0.100: chưa chọn trường thì nạp lại danh sách luôn
     wsNotice("🎉 Bạn vừa được phân công lớp mới từ: " + res.added.join(", ") + ". Bấm F5 (tải lại trang) để thấy trường / lớp mới trong danh sách.", true);
   } else if (res.removed) { showConnectedBar(); wsNotice("Danh sách workspace đã được cập nhật.", false); }
   else if (manual) wsNotice(res.error ? "Không kiểm tra được lúc này, thử lại sau." : "Chưa có lớp mới nào được phân công cho bạn.", false);

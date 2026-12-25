@@ -43,11 +43,11 @@ if (ready) {
   $("fbBack").addEventListener("click", () => backToLogin(""));
 
   // Đã duyệt: chạy tiếp luồng đăng nhập cũ với tên trong hồ sơ
-  async function enter(cred, u) {
+  async function enter(cred, u, wsEarly) {
     stopWatch();
     const ten = String(u.ten || "").trim();
     if (!ten) return backToLogin("Hồ sơ của bạn chưa có họ tên. Nhờ quản trị vào trang Quản trị bấm ✏️ Sửa tên, rồi đăng nhập lại.", false, cred.user.email);
-    const [ws, token] = await Promise.all([F.getDocs(F.collection(db, "workspaces")), cred.user.getIdToken()]);
+    const [ws, token] = await Promise.all([Promise.resolve(wsEarly).then(x => x || F.getDocs(F.collection(db, "workspaces"))), cred.user.getIdToken()]);
     // v1.0.97: tài khoản tạo trên Web IC3 có link app nhưng có thể chưa nằm trong "workspaces" -> tự thêm link của chính mình
     // (danh sách trống thì để trống, để còn đọc sheet Danh sách user như cũ)
     const list = ws.docs.map(d => d.data()), own = userLinks(u);
@@ -128,11 +128,13 @@ if (ready) {
       try { await A.sendEmailVerification(cred.user); } catch (e) {}
       return profile(cred, "Đã gửi email xác minh tới " + cred.user.email + ". Bấm link trong thư (xem cả Spam), nhập họ tên rồi bấm Đăng ký.");
     }
+    // v1.0.100: đọc danh sách workspace song song với hồ sơ (lỗi thì enter() đọc lại)
+    const wsEarly = F.getDocs(F.collection(db, "workspaces")).catch(() => null);
     const ref = F.doc(db, "users", cred.user.uid), snap = await F.getDoc(ref);
     if (!snap.exists()) return profile(cred, "Nhập họ tên đúng như tên được phân công (quản lý điền thêm link app), rồi bấm Đăng ký.");
     const u = snap.data();
     if (u.status !== "approved") return pending(cred, ref, u.status);
-    await enter(cred, u);
+    await enter(cred, u, wsEarly);
   }
 
   const strong = p => p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p);
